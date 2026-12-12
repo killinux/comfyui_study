@@ -227,7 +227,7 @@ def build_nodes(image, a, seed):
     node(n, "5", "SAM3_Detect", "SAM3 识别", model=["3", 0], image=["2", 0], conditioning=["4", 0],
          threshold=a.threshold, refine_iterations=2, individual_masks=False)
     mask = ["5", 0]
-    # 多个目标（如 "t-shirt, arm"）分别识别再合并蒙版：换长袖、长裙时把手臂、腿也算进去，新衣服才有地方画
+    # 多个目标（如 "t-shirt, jeans"）分别识别，再合并成一张蒙版，一次换几件衣服
     for i, extra in enumerate(targets[1:]):
         base = 40 + 3 * i
         node(n, str(base), "CLIPTextEncode", f"追加识别：{extra}", clip=["3", 1], text=extra)
@@ -412,7 +412,7 @@ def main():
     ap.add_argument("inputs", nargs="*", help="图片文件或文件夹")
     ap.add_argument("--target", default="clothes",
                     help="要换掉的衣物（英文）：shirt / t-shirt / jacket / dress / jeans ...；多个用逗号分隔，"
-                         "如 't-shirt, arm'（换长袖时把手臂也算进去）")
+                         "如 't-shirt, jeans'（一次换几件）")
     ap.add_argument("--prompt", help="新衣服的描述（英文），如 'a red plaid flannel shirt'")
     ap.add_argument("--out", help="结果保存目录，默认 outputs\\clothes_swap")
     ap.add_argument("--seed", type=int, help="不填则每张图随机")

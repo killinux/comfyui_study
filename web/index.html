@@ -96,11 +96,10 @@
       <button type="button" data-v="skirt">半身裙</button>
       <button type="button" data-v="jeans">牛仔裤</button>
       <button type="button" data-v="pants">裤子</button>
-      <button type="button" data-v="t-shirt, arm">T 恤 + 手臂（换长袖）</button>
-      <button type="button" data-v="skirt, leg">半身裙 + 腿（换长裙）</button>
+      <button type="button" data-v="t-shirt, jeans">T 恤 + 牛仔裤</button>
     </div>
     <input type="text" id="target" value="t-shirt" spellcheck="false" aria-label="要换掉的衣物（英文）">
-    <p class="note">也可以直接填英文，多个用逗号分隔。新衣服比原来长（比如短袖换长袖）时，把要盖住的手臂、腿也加上，否则只能画在原衣服的范围里。</p>
+    <p class="note">也可以直接填英文，多个用逗号分隔，一次换几件。新衣服只能画在识别出的衣服范围里，短袖换长袖、短裙换长裙这类“变长”的改动目前做不到。</p>
 
     <label class="label" for="prompt">新衣服的描述（英文）</label>
     <textarea id="prompt" rows="2" placeholder="a red and black plaid flannel shirt"></textarea>

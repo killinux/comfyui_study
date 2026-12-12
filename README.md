@@ -75,7 +75,7 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 ## 网页 Demo 怎么用
 
 1. **上传照片**：拖进去或点击选择。人物正面、衣服清楚的照片效果最好。
-2. **选要换掉的衣物**：点 T 恤、衬衫、外套、连衣裙、半身裙、牛仔裤、裤子，也可以在输入框里填英文，多个用逗号分隔。新衣服比原来长时，用“T 恤 + 手臂（换长袖）”“半身裙 + 腿（换长裙）”这类组合，见下文“效果和局限”。
+2. **选要换掉的衣物**：点 T 恤、衬衫、外套、连衣裙、半身裙、牛仔裤、裤子，也可以在输入框里填英文。多个用逗号分隔，可以一次换几件，比如“T 恤 + 牛仔裤”。
 3. **写新衣服的描述**（英文），或者点下面的常用描述，比如“红黑格子衬衫”。
 4. 点 **开始换装**。不确定衣服能不能识别出来时，先点 **只看识别结果**：几秒钟后，会被重绘的区域会标成红色。
 
@@ -99,8 +99,8 @@ rem 换上衣
 rem 批量处理整个文件夹
 .venv\Scripts\python.exe clothes_swap.py 照片目录 --target jacket --prompt "a beige trench coat" --out 结果目录
 
-rem 短袖换长袖：把手臂也算进要重绘的区域
-.venv\Scripts\python.exe clothes_swap.py 照片.jpg --target "t-shirt, arm" --prompt "a long-sleeve white oxford dress shirt"
+rem 一次换上衣和裤子
+.venv\Scripts\python.exe clothes_swap.py 照片.jpg --target "t-shirt, jeans" --prompt "a white linen button-up shirt and black tailored trousers"
 
 rem 只看识别出的蒙版（几秒钟），用来调 --target 和 --threshold
 .venv\Scripts\python.exe clothes_swap.py 照片.jpg --target jeans --mask-only
@@ -111,7 +111,7 @@ rem 生成一张虚构人物的测试图
 
 | 参数 | 默认值 | 作用 |
 |---|---|---|
-| `--target` | clothes | 要换掉的衣物（英文）。越具体越准：t-shirt、shirt、jacket、dress、jeans、skirt；`clothes` 往往只选中上衣。多个用逗号分隔，比如 `t-shirt, arm` |
+| `--target` | clothes | 要换掉的衣物（英文）。越具体越准：t-shirt、shirt、jacket、dress、jeans、skirt；`clothes` 往往只选中上衣。多个用逗号分隔，比如 `t-shirt, jeans`（一次换几件） |
 | `--prompt` | — | 新衣服的描述（英文） |
 | `--out` | `outputs\clothes_swap` | 结果保存目录 |
 | `--grow` | 16 | 蒙版向外扩的像素数。新衣服比原来宽大时调大 |
@@ -167,8 +167,30 @@ rem 生成一张虚构人物的测试图
 
 ## 效果和局限
 
-- **只能在蒙版范围里画。** 新衣服比原来长（短袖换长袖、短裙换长裙）时，要把它会盖住的身体部位也加进 `--target`，比如 `t-shirt, arm`、`skirt, leg`，否则袖子、裙摆会停在原衣服的边上。
-- **边缘可能有残影。** 新衣服比旧衣服窄时，羽化过渡区里会隐约看到旧衣服的轮廓。可以调小 `--feather`，或者调大 `--grow` 试试。
+2026-12-12 的实测结果，用的还是上面那两位虚构人物：
+
+- **同类替换效果很好。** 短袖换短袖、裤子换裤子、裙子换裙子，版型、褶皱、光影都很自然，见上文“效果”。
+- **可以一次换几件。** `--target "t-shirt, jeans"` 会把两块蒙版合起来，用一句描述同时换掉上衣和裤子：
+
+  ![T 恤 + 牛仔裤 → 白色亚麻衬衫 + 黑色西裤：原图 | 蒙版 | 结果](examples/capability/shirt_and_trousers_compare.png)
+
+- **衣服上的文字也能画。** `a black t-shirt with the word COMFY printed in large bold white letters`，字母清楚端正：
+
+  ![T 恤印字：原图 | 蒙版 | 结果](examples/capability/text_print_compare.png)
+
+- **衣服“变长”做不到。** 新衣服只能画在识别出的衣服范围里：
+
+  | T 恤 → 长袖衬衫：画成了挽到上臂的短袖 | 半身裙 + 腿 → 及踝长裙：还是一条短裙 |
+  |---|---|
+  | ![](examples/capability/long_sleeve_tshirt_only_compare.png) | ![](examples/capability/maxi_skirt_skirt_leg_compare.png) |
+
+  试过把身体部位也加进蒙版，都不行：
+  - `arm`、`arms`、`human arm`、`forearm`：SAM3 都识别不出插在口袋里的手臂。
+  - `leg`：只识别出一条腿，模型为了和另一条光腿保持一致，还是画了短裙。
+  - `skin`：会把脸也算进去。
+
+  要实现“变长”，得换一种方法生成身体部位的蒙版（比如用人体姿态估计），目前还没做。
+- **边缘可能有残影。** 新衣服比旧衣服窄时，羽化过渡区里会隐约看到旧衣服的轮廓，比如上面几张图的左肩。可以试试调大 `--grow`，让旧衣服完全落在蒙版内部。
 - **`--target` 要具体。** `clothes` 往往只选中上衣，写 `t-shirt`、`jeans` 这类具体名称更准。拿不准时先用 `--mask-only` 看一眼蒙版。
 - **描述用英文。** SAM3 和 FLUX 的文本编码器都是用英文训练的。
 - **有内容限制。** 描述里要求裸露、脱衣、透视或内衣的请求会被拒绝，命令行和网页都一样；其他服装都可以，包括泳装。
@@ -191,6 +213,7 @@ rem 生成一张虚构人物的测试图
 | `web_demo.py`、`web/index.html`、`run_web_demo.bat` | 网页 Demo（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
+| `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |
 | `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
 | `api_demo.py` | 通过 API 调用 ComfyUI 出图的最小示例（SD1.5 文生图） |
 | `fetch_model.py` | 模型下载工具：找最快的源，并校验官方 sha256 |
