@@ -77,11 +77,19 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 | 要做什么 | 怎么做 |
 |---|---|
 | 打开网页换装 Demo | 双击 `run_web_demo.bat`，会自动打开 http://127.0.0.1:7860 |
+| 打开文生图 Demo | 双击 `run_t2i_demo.bat`，会自动打开 http://127.0.0.1:7861 |
 | 打开 ComfyUI 原生界面 | 双击 `run_comfyui.bat`，然后打开 http://127.0.0.1:8188 |
 | 关闭用上面方式打开的 | 关掉对应的黑色窗口，或者在窗口里按 Ctrl+C |
 | 关闭在后台运行、没有窗口的 | 双击 `stop_comfyui.bat`。只关本项目启动的 ComfyUI 和网页 Demo，不影响其他程序 |
+| 改了代码、清理缓存后重启 | 双击 `clean_cache.bat`：关掉 ComfyUI 和网页 Demo（内存里的模型和缓存随之释放），删临时文件，问要不要删生成的图片，再把刚才开着的重新打开，改过的代码这时就生效了 |
 
-两个可以同时开：先开 `run_comfyui.bat`，再开 `run_web_demo.bat`，网页 Demo 会直接用已经开着的 ComfyUI。这时关掉网页 Demo 的窗口，ComfyUI 不会跟着关。
+几个可以同时开，共用同一个 ComfyUI：
+
+- 先开 `run_comfyui.bat`，再开 `run_web_demo.bat` 或 `run_t2i_demo.bat`，它们会直接用已经开着的 ComfyUI。这时关掉某个 Demo 的窗口，ComfyUI 不会跟着关。
+- 不先开 `run_comfyui.bat` 的话，ComfyUI 由第一个打开的 Demo 启动，关掉那个 Demo 的窗口时它也跟着关。这时文生图 Demo 会在下一个任务开始时自己把 ComfyUI 重新启动，换装 Demo 则需要重新打开。
+- 换装和文生图用的模型不同，轮流用时，每次切换后的第一张图要重新加载模型。
+
+改了代码怎么生效：命令行每次运行都会重新读代码，直接跑就行；两个网页 Demo 要双击 `clean_cache.bat` 重启；只改了 `web/` 下的页面的话，刷新浏览器就行。
 
 ## 网页 Demo 怎么用
 
@@ -100,6 +108,27 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 - **启动和退出：** ComfyUI 没开时会自动启动，关掉 `run_web_demo.bat` 的窗口就全部退出。
 - **结果位置：** 保存在 `outputs\web_demo\<任务 id>\`。
 - **访问范围：** 只监听本机（127.0.0.1），局域网里的其他设备访问不到。
+
+## 文生图 Demo
+
+除了换装，仓库里还有一个文生图的网页 Demo：写一句画面描述，生成一张图。它不接收照片，和换装流水线没有关系。
+
+它用的是 FLUX.1 的“一体化 checkpoint”，也就是把扩散模型、文本编码器和 VAE 打包在一起的单个文件。社区里基于 FLUX.1 dev 微调的模型大多是这种格式。把文件放进 `ComfyUI\models\checkpoints\`，文件名里带 `flux` 就会出现在页面的模型列表里。官方的 FLUX.1 dev 也有这种格式（约 17GB）：
+
+```bat
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/flux1-dev flux1-dev-fp8.safetensors checkpoints
+```
+
+用法：
+
+1. 双击 `run_t2i_demo.bat`，浏览器会自动打开 http://127.0.0.1:7861 。
+2. 写画面描述（英文），或者点下面的示例。
+3. 选画幅（竖图、横图、方图），点 **生成**。
+
+- **高级设置：** 模型、步数、引导强度、随机种子。
+- **结果位置：** 保存在 `outputs\t2i_demo\<任务 id>\`。
+- **限制：** 涉及未成年人的描述会被拒绝。请只生成虚构的人物。
+- **命令行版：** `.venv\Scripts\python.exe flux_demo.py "a lighthouse on a rocky coast at dusk"`，结果在 `outputs\flux_demo\`。
 
 ## 命令行怎么用
 
@@ -221,12 +250,15 @@ rem 生成一张虚构人物的测试图
 | 路径 | 说明 |
 |---|---|
 | `clothes_swap.py` | 换装流水线：命令行入口 + 网页 Demo 共用的处理流程 |
-| `web_demo.py`、`web/index.html`、`run_web_demo.bat` | 网页 Demo（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
+| `web_demo.py`、`web/index.html`、`run_web_demo.bat` | 换装网页 Demo（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
+| `t2i_demo.py`、`web/t2i.html`、`run_t2i_demo.bat` | 文生图网页 Demo，用 FLUX.1 一体化 checkpoint |
+| `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
 | `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |
 | `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
 | `stop_comfyui.bat`、`stop_comfyui.py` | 关掉本项目在运行的 ComfyUI 和网页 Demo，包括后台没有窗口的。加 `--list` 只列出不关闭 |
+| `clean_cache.bat`、`clean_cache.py` | 清理缓存并重启：关服务、删临时文件，可选删生成的图片和上传的照片，再重新打开刚才开着的服务。加 `--list` 只看不动手，`--outputs` 不询问直接删图片，`--no-restart` 清理完不重新打开 |
 | `api_demo.py` | 通过 API 调用 ComfyUI 出图的最小示例（SD1.5 文生图） |
 | `fetch_model.py` | 模型下载工具：找最快的源，并校验官方 sha256 |
 | `ComfyUI/` | ComfyUI 官方源码（git 子模块）。模型在 `ComfyUI/models/`，结果在 `ComfyUI/output/` |

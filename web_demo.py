@@ -62,7 +62,8 @@ def bad(message):
 
 
 async def index(request):
-    return web.FileResponse(PAGE)
+    # no-cache：浏览器每次都要确认页面有没有变，改了 web/index.html 之后刷新一下就是新页面
+    return web.FileResponse(PAGE, headers={"Cache-Control": "no-cache"})
 
 
 async def create_job(request):
@@ -104,7 +105,7 @@ async def create_job(request):
         return bad("这个文件不是能识别的图片")
 
     args = types.SimpleNamespace(target=target, prompt=prompt, mask_only=mask_only, threshold=threshold,
-                                 grow=grow, feather=feather, megapixels=1.0, guidance=30.0, fp8=False,
+                                 grow=grow, feather=feather, megapixels=1.0, guidance=5.0, fp8=False,
                                  steps=20, refine_denoise=0.35)
     jobs[job_id] = {"id": job_id, "status": "queued", "stage": "排队中", "created": time.time(), "dir": job_dir,
                     "input": input_path, "args": args, "seed": seed, "files": {"input": input_path.name},

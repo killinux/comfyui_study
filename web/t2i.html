@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>文生图 Demo</title>
+<link rel="icon" href="data:,">
+<style>
+  /* 颜色和版式沿用换装 Demo（index.html）的那一套 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  header { max-width: 1200px; margin: 0 auto; padding: 28px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  header a { color: var(--accent); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 380px minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .label:first-child { margin-top: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  input[type=number], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+  textarea { resize: vertical; }
+  #presets { margin-top: 8px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid2 label { font-size: 13px; color: var(--muted); min-width: 0; }
+  .grid2 .wide { grid-column: 1 / -1; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  .shot { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .shot img { display: block; max-width: 100%; max-height: 72vh; border-radius: 8px; }
+  .meta { font-size: 13px; color: var(--muted); flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .meta p { margin: 0 0 8px; }
+  .meta .prompt { color: var(--text); }
+  .meta a { display: inline-block; margin-top: 4px; padding: 6px 14px; border-radius: 8px; background: var(--accent);
+            color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  .history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .history h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; line-height: 0; }
+  .thumbs button.on { border-color: var(--accent); }
+  .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>文生图 Demo</h1>
+  <p>写一句画面描述，用 FLUX.1 模型在本机生成一张图。只做文生图，不接收照片。换装在另一个页面：<a href="http://127.0.0.1:7860/">换装 Demo</a>。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <label class="label" for="prompt">画面描述（英文）</label>
+    <textarea id="prompt" rows="6" placeholder="a lighthouse on a rocky coast at dusk, dramatic clouds, crashing waves, realistic photo"></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="a lighthouse on a rocky coast at dusk, dramatic clouds, crashing waves, realistic photo">海岸灯塔</button>
+      <button type="button" data-v="a rainy city street at night, neon signs reflected on wet asphalt, cinematic 35mm photo">雨夜街道</button>
+      <button type="button" data-v="a turquoise alpine lake below snowy mountain peaks at sunrise, mist over the water, landscape photography">雪山湖泊</button>
+      <button type="button" data-v="a cup of latte and an open notebook on a wooden cafe table by the window, soft morning light, shallow depth of field">咖啡馆静物</button>
+      <button type="button" data-v="a cozy cottage with a flower garden, watercolor painting, soft pastel colors">水彩小屋</button>
+      <button type="button" data-v="portrait photo of a woman in a red wool coat on a snowy street, natural light, 85mm lens">雪地人像</button>
+    </div>
+
+    <span class="label">画幅</span>
+    <div class="chips" id="sizes">
+      <button type="button" data-v="832x1216" class="on">竖图 832×1216</button>
+      <button type="button" data-v="1216x832">横图 1216×832</button>
+      <button type="button" data-v="1024x1024">方图 1024×1024</button>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label class="wide">模型<select id="ckpt"></select></label>
+        <label>步数（4–50）<input type="number" id="steps" value="20" min="4" max="50"></label>
+        <label>引导强度（1–10）<input type="number" id="guidance" value="3.5" min="1" max="10" step="0.5"></label>
+        <label class="wide">随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button type="submit" id="go">生成</button>
+    </div>
+    <p class="note">请只生成虚构的人物。涉及未成年人的描述会被拒绝。显卡一次只跑一个任务，和换装 Demo 轮流用时，每次切换后的第一张图要重新加载模型。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">生成的图会显示在这里</div>
+
+    <div class="shot" id="shot" hidden>
+      <img id="image" alt="">
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <div class="history" id="history" hidden>
+      <h2>这次打开页面后生成的图</h2>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let size = '832x1216';
+const results = [];   // 这次打开页面后生成的结果，刷新页面就清空（文件还在 outputs\t2i_demo\ 里）
+
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+$('sizes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  size = b.dataset.v;
+  for (const x of $('sizes').children) x.classList.toggle('on', x === b);
+});
+
+async function loadModels() {
+  try {
+    const data = await (await fetch('/api/models')).json();
+    $('ckpt').replaceChildren(...data.checkpoints.map((name) => new Option(name.replace(/\.safetensors$/i, ''), name)));
+  } catch {
+    showStatus('读不到模型列表，确认一下文生图 Demo 的窗口还开着', 'error');
+  }
+}
+loadModels();
+
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fd = new FormData();
+  for (const id of ['prompt', 'ckpt', 'steps', 'guidance', 'seed']) fd.append(id, $(id).value);
+  fd.append('size', size);
+  $('go').disabled = true;
+  showStatus('提交中…');
+  try {
+    const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    poll(data.id);
+  } catch (err) {
+    $('go').disabled = false;
+    showStatus(err.message, 'error');
+  }
+});
+
+function poll(id) {
+  const tick = async () => {
+    let s;
+    try {
+      s = await (await fetch(`/api/jobs/${id}`)).json();
+    } catch {
+      return setTimeout(tick, 3000);
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务`);
+    } else if (s.status === 'running') {
+      let text = `生成中… 已用 ${s.elapsed} 秒`;
+      if (s.elapsed > 40) text += '（第一次生成，或者刚用过换装 Demo 时，要先加载约 22GB 的模型）';
+      showStatus(text);
+    } else if (s.status === 'error') {
+      $('go').disabled = false;
+      return showStatus(s.error, 'error');
+    } else if (s.status === 'done') {
+      $('go').disabled = false;
+      results.unshift(s);
+      showStatus(`完成，用时 ${s.elapsed} 秒`, 'done');
+      return show(0);
+    }
+    setTimeout(tick, 1500);
+  };
+  tick();
+}
+
+function show(i) {
+  const s = results[i];
+  $('empty').hidden = true;
+  $('image').src = s.files.result;
+  $('image').alt = s.prompt;
+  const prompt = Object.assign(document.createElement('p'), { className: 'prompt', textContent: s.prompt });
+  const info = Object.assign(document.createElement('p'), { textContent: `${s.size} · ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${s.elapsed} 秒` });
+  const link = Object.assign(document.createElement('a'), { href: s.files.result, download: `t2i_${s.seed}.png`, textContent: '下载这张图' });
+  $('meta').replaceChildren(prompt, info, link);
+  $('shot').hidden = false;
+
+  $('thumbs').replaceChildren(...results.map((r, k) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = k === i ? 'on' : '';
+    b.title = r.prompt;
+    b.setAttribute('aria-label', `查看第 ${results.length - k} 张：${r.prompt}`);
+    b.append(Object.assign(document.createElement('img'), { src: r.files.result, alt: '' }));
+    b.addEventListener('click', () => show(k));
+    return b;
+  }));
+  $('history').hidden = results.length < 2;
+}
+</script>
+</body>
+</html>

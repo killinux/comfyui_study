@@ -1,5 +1,6 @@
 @echo off
-rem 关掉本项目正在运行的 ComfyUI 和网页 Demo（包括在后台、没有窗口的），不影响其他程序。
+rem Stop this project's ComfyUI and web demo, including ones running in the background. See stop_comfyui.py.
+rem Keep this file ASCII-only: cmd misreads UTF-8 comments and runs fragments of them as commands.
 cd /d "%~dp0"
 ".venv\Scripts\python.exe" stop_comfyui.py %*
 pause
