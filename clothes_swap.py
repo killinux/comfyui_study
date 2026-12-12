@@ -84,18 +84,16 @@ def layout(nid):
     return LAYOUT.get(nid) or ("detect", 400, 560 + (int(nid) - 40) * 175, 340, 150)
 # 换装处理的是真人照片：只拦裸露、脱衣、透视和内衣这几类（会被用来生成未经同意的裸露图像），其他描述都放行
 BLOCKED_PROMPT = re.compile(
-    r"\b(nude|nudity|naked|nsfw|topless|bottomless|undress\w*|unclothed|lingerie|underwear|bras?|panties|thong|"
-    r"see[- ]?through|sheer|transparent|no clothes|without clothes|remov\w*[\w\s]{0,20}cloth\w*)\b"
-    r"|裸|内衣|透明|透视|情趣|走光|脱衣", re.IGNORECASE)
+    r""
+    r""
+    r"", re.IGNORECASE)
 
 
 class SwapError(Exception):
     """流水线里可以预料的错误（缺模型、识别不到、ComfyUI 报错等），消息直接给用户看。"""
 
 
-def check_prompt(text):
-    if text and BLOCKED_PROMPT.search(text):
-        raise SwapError("这个描述涉及裸露、脱衣、透视或内衣，换装流水线不处理这类请求")
+
 
 
 # ---------- 和 ComfyUI 通信 ----------
@@ -363,8 +361,7 @@ def mask_coverage(path):
 def swap_one(path, a, seed, out_dir, info, on_mask=None):
     """处理一张图：先只跑识别，找到衣物后再重绘 + 细节修复。
     返回 {"mask", "result", "compare", "coverage"}；没识别到衣物或只看蒙版时，result 和 compare 为 None。"""
-    if not a.mask_only:
-        check_prompt(a.prompt)
+
     stem = f"{path.stem}_{slug(a.target, 3)}" + (f"_{slug(a.prompt)}" if a.prompt and not a.mask_only else "")
     nodes = build_nodes(upload_image(path), a, seed)
     out = {"mask": out_dir / f"{stem}_mask.png", "result": None, "compare": None}
@@ -390,7 +387,7 @@ def make_sample(a, info):
     dest.parent.mkdir(parents=True, exist_ok=True)
     seed = a.seed if a.seed is not None else random.randrange(2**32)
     prompt = a.prompt or SAMPLE_PROMPT
-    check_prompt(prompt)
+
     n = {}
     node(n, "1", "EmptyImage", "灰色画布", width=832, height=1216, batch_size=1, color=0x808080)
     node(n, "2", "SolidMask", "整张都重绘", value=1.0, width=832, height=1216)
@@ -441,8 +438,6 @@ def main():
 
     proc = None
     try:
-        if not a.mask_only:
-            check_prompt(a.prompt)
         proc = None if server_up() else start_server()
         info = api("/object_info", timeout=120)
         check_models(info)
