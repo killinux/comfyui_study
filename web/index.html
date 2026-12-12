@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>换装 Demo</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  header { max-width: 1200px; margin: 0 auto; padding: 28px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 380px 1fr; align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .drop { display: flex; align-items: center; justify-content: center; min-height: 220px; border: 2px dashed var(--line);
+          border-radius: 10px; cursor: pointer; overflow: hidden; color: var(--muted); text-align: center; padding: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .drop img { max-width: 100%; max-height: 340px; border-radius: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  input[type=text], input[type=number], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: transparent; color: inherit; font: inherit; }
+  textarea { resize: vertical; }
+  #target { margin-top: 8px; }
+  #presets { margin-top: 8px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid2 label { font-size: 13px; color: var(--muted); }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--line); background: transparent; color: var(--text); }
+  .actions .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  .viewer { position: relative; display: inline-block; max-width: 100%; user-select: none; }
+  .viewer img { display: block; max-width: 100%; max-height: 72vh; }
+  #after { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 0 0 50%); }
+  .divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff;
+             box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+  #slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .tag { position: absolute; top: 10px; padding: 2px 8px; border-radius: 6px; font-size: 12px;
+         background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
+  .tint { position: absolute; inset: 0; background: rgba(239,68,68,.55); pointer-events: none;
+          mask-size: 100% 100%; mask-mode: luminance; }
+  .extras { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; margin-top: 16px; }
+  .extras .viewer img { max-height: 200px; }
+  .meta { font-size: 13px; color: var(--muted); }
+  .meta a { display: inline-block; margin-top: 10px; padding: 6px 14px; border-radius: 8px; background: var(--accent);
+            color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1>换装 Demo</h1>
+  <p>上传一张人物照片，选要换的衣物，写一句新衣服的描述。流程：SAM3 识别衣物 → 蒙版外扩 + 羽化 → FLUX.1 Fill 局部重绘 → 细节修复，全部在本机运行。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+      <img id="preview" alt="上传的照片" hidden>
+      <span id="dropHint">点击选择，或把照片拖到这里<br><small>人物正面、衣服清楚的照片效果最好</small></span>
+    </label>
+
+    <span class="label">要换掉的衣物</span>
+    <div class="chips" id="targets">
+      <button type="button" data-v="t-shirt" class="on">T 恤</button>
+      <button type="button" data-v="shirt">衬衫</button>
+      <button type="button" data-v="jacket">外套</button>
+      <button type="button" data-v="dress">连衣裙</button>
+      <button type="button" data-v="skirt">半身裙</button>
+      <button type="button" data-v="jeans">牛仔裤</button>
+      <button type="button" data-v="pants">裤子</button>
+      <button type="button" data-v="t-shirt, arm">T 恤 + 手臂（换长袖）</button>
+      <button type="button" data-v="skirt, leg">半身裙 + 腿（换长裙）</button>
+    </div>
+    <input type="text" id="target" value="t-shirt" spellcheck="false" aria-label="要换掉的衣物（英文）">
+    <p class="note">也可以直接填英文，多个用逗号分隔。新衣服比原来长（比如短袖换长袖）时，把要盖住的手臂、腿也加上，否则只能画在原衣服的范围里。</p>
+
+    <label class="label" for="prompt">新衣服的描述（英文）</label>
+    <textarea id="prompt" rows="2" placeholder="a red and black plaid flannel shirt"></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="a short-sleeve red and black buffalo plaid flannel shirt">红黑格子衬衫</button>
+      <button type="button" data-v="a short-sleeve hawaiian shirt with a bold tropical floral print">夏威夷花衬衫</button>
+      <button type="button" data-v="a short-sleeve pastel pink silk blouse">粉色丝质衬衫</button>
+      <button type="button" data-v="a white linen button-up shirt">白色亚麻衬衫</button>
+      <button type="button" data-v="a light blue denim jacket">牛仔夹克</button>
+      <button type="button" data-v="a black tailored blazer">黑色西装外套</button>
+      <button type="button" data-v="a yellow summer dress with a small white floral print">碎花连衣裙</button>
+      <button type="button" data-v="a knee-length red and green tartan pleated skirt">格纹百褶裙</button>
+      <button type="button" data-v="slim beige chino trousers">卡其裤</button>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label>随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+        <label>识别阈值<input type="number" id="threshold" value="0.5" min="0.05" max="0.95" step="0.05"></label>
+        <label>蒙版外扩（像素）<input type="number" id="grow" value="16" min="0" max="128"></label>
+        <label>羽化半径（1–31）<input type="number" id="feather" value="24" min="1" max="31"></label>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="go">开始换装</button>
+      <button type="button" id="maskOnly">只看识别结果</button>
+    </div>
+    <p class="note">只处理你有权使用的照片。描述里要求裸露、脱衣、透视或内衣的请求会被拒绝。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">结果会显示在这里</div>
+
+    <div id="compareBox" hidden>
+      <div class="viewer">
+        <img id="before" alt="原图">
+        <img id="after" alt="换装结果">
+        <div class="divider" id="divider"></div>
+        <span class="tag" style="left:10px">原图</span>
+        <span class="tag" style="right:10px">换装后</span>
+        <input type="range" id="slider" min="0" max="100" value="50" aria-label="左右拖动对比原图和换装结果">
+      </div>
+    </div>
+
+    <div class="extras" id="extras" hidden>
+      <div class="viewer" id="maskView">
+        <img id="maskBase" alt="识别出的衣物区域">
+        <div class="tint" id="maskTint"></div>
+      </div>
+      <div class="meta" id="meta"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let file = null;
+
+function setFile(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  file = f;
+  $('preview').src = URL.createObjectURL(f);
+  $('preview').hidden = false;
+  $('dropHint').hidden = true;
+}
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+
+function markTarget() {
+  for (const b of $('targets').children) b.classList.toggle('on', b.dataset.v === $('target').value.trim());
+}
+$('targets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) { $('target').value = b.dataset.v; markTarget(); }
+});
+$('target').addEventListener('input', markTarget);
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+
+$('slider').addEventListener('input', (e) => {
+  $('after').style.clipPath = `inset(0 0 0 ${e.target.value}%)`;
+  $('divider').style.left = `${e.target.value}%`;
+});
+
+function setBusy(busy) {
+  $('go').disabled = busy;
+  $('maskOnly').disabled = busy;
+}
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+async function start(maskOnly) {
+  if (!file) return showStatus('请先选择一张照片', 'error');
+  const fd = new FormData();
+  fd.append('image', file);
+  for (const id of ['target', 'prompt', 'seed', 'grow', 'feather', 'threshold']) fd.append(id, $(id).value);
+  if (maskOnly) fd.append('mask_only', '1');
+  setBusy(true);
+  $('compareBox').hidden = true;
+  $('extras').hidden = true;
+  showStatus('上传中…');
+  try {
+    const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    poll(data.id);
+  } catch (err) {
+    setBusy(false);
+    showStatus(err.message, 'error');
+  }
+}
+$('form').addEventListener('submit', (e) => { e.preventDefault(); start(false); });
+$('maskOnly').addEventListener('click', () => start(true));
+
+function poll(id) {
+  const tick = async () => {
+    let s;
+    try {
+      s = await (await fetch(`/api/jobs/${id}`)).json();
+    } catch {
+      return setTimeout(tick, 3000);
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务`);
+    } else if (s.status === 'running') {
+      let text = `${s.stage}… 已用 ${s.elapsed} 秒`;
+      if (s.stage.startsWith('重绘') && !s.warm && s.elapsed > 30) text += '（第一次运行要先把约 32GB 模型读进内存，可能要几分钟）';
+      showStatus(text);
+    } else if (s.status === 'error') {
+      setBusy(false);
+      return showStatus(s.error, 'error');
+    } else if (s.status === 'done') {
+      setBusy(false);
+      return showResult(s);
+    }
+    setTimeout(tick, 1500);
+  };
+  tick();
+}
+
+function showResult(s) {
+  $('empty').hidden = true;
+  const coverage = `蒙版覆盖画面 ${(s.coverage * 100).toFixed(1)}%`;
+  $('maskBase').src = s.files.input;
+  $('maskTint').style.maskImage = `url(${s.files.mask})`;
+  $('extras').hidden = false;
+  if (s.mask_only) {
+    showStatus(`识别完成，用时 ${s.elapsed} 秒。红色区域就是会被重绘的部分`, 'done');
+    $('meta').innerHTML = `${coverage}<br>满意的话点“开始换装”`;
+    return;
+  }
+  $('before').src = s.files.input;
+  $('after').src = s.files.result;
+  $('slider').value = 50;
+  $('slider').dispatchEvent(new Event('input'));
+  $('compareBox').hidden = false;
+  showStatus(`完成，用时 ${s.elapsed} 秒。左右拖动图片对比换装前后`, 'done');
+  $('meta').innerHTML = `识别出的衣物区域（红色）<br>${coverage}<br>随机种子 ${s.seed}<br>` +
+    `<a href="${s.files.result}" download="clothes_swap_${s.seed}.png">下载结果</a>`;
+}
+</script>
+</body>
+</html>

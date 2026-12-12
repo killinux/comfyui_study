@@ -1,91 +1,141 @@
-# ComfyUI 学习环境
+# comfyui_study：基于 ComfyUI 的全自动 AI 换装
 
-2026-12-12 手动安装：ComfyUI v0.48.0、PyTorch 2.14.1（CUDA 13.0）、Python 3.13.12，显卡 RTX 4090 Laptop 16GB。
+上传一张人物照片，写一句新衣服的描述，自动换装。整个流程是：
 
-## 目录
+1. SAM3 识别衣物
+2. 蒙版外扩 + 羽化
+3. FLUX.1 Fill 局部重绘
+4. 细节修复，贴回原图
 
-| 路径 | 说明 |
-|---|---|
-| `ComfyUI/` | 官方源码（git 子模块，固定在 v0.48.0）。模型放在 `ComfyUI/models/<类型>/`，生成结果在 `ComfyUI/output/` |
-| `.venv/` | 独立的 Python 3.13 环境（由 uv 管理），不影响系统里的其他 Python |
-| `run_comfyui.bat` | 双击启动 |
-| `api_demo.py` | 通过 API 调用 ComfyUI 出图的最小示例 |
-| `fetch_model.py` | 从最快的源下载模型，并用 Hugging Face 官方 sha256 校验 |
-| `clothes_swap.py` | 全自动换装流水线（见下文） |
-| `workflows/` | 换装工作流：`clothes_swap.json` 可以拖进网页查看，`clothes_swap_api.json` 是 API 格式 |
-| `examples/clothes_swap/` | 换装示例：虚构人物原图、蒙版、结果和对比图 |
+全部用 ComfyUI 自带的节点，不需要装插件，在本机运行。提供两种用法：**网页 Demo**（拖进照片、点一下）和**命令行**（可以批量处理）。
 
-## 启动
+![T 恤换成红黑格子衬衫：原图 | 蒙版 | 结果](examples/clothes_swap/person_t-shirt_a-short-sleeve-red_compare.png)
 
-双击 `run_comfyui.bat`，看到 `To see the GUI go to: http://127.0.0.1:8188` 后，用 Chrome 或 Edge 打开这个地址。关掉控制台窗口就退出了。
+## 效果
 
-## 已下载的模型
+每张图从左到右是：原图 | 识别出并羽化后的蒙版 | 结果。只有衣服变了，脸、背景和其他衣物的像素和原图完全一样。示例里的人物都是用 FLUX 生成的虚构人物。
 
-| 文件 | 目录 | 用途 |
+| 换上衣 | 换裙子 | 两次接着换（先换上衣，再换裙子） |
 |---|---|---|
-| `v1-5-pruned-emaonly-fp16.safetensors` | `checkpoints` | SD1.5，默认工作流用的就是它 |
-| `vae-ft-mse-840000-ema-pruned.safetensors` | `vae` | SD1.5 的改进版 VAE，可以用 Load VAE 节点替换模型自带的 VAE |
+| ![](examples/clothes_swap/woman_t-shirt_a-short-sleeve-pastel_compare.png) | ![](examples/clothes_swap/woman_skirt_a-knee-length-red_compare.png) | ![](examples/clothes_swap/woman_t-shirt_a-short-sleeve-pastel_result_skirt_a-knee-length-beige_compare.png) |
+| T 恤 → 粉色丝质衬衫 | 黑色半身裙 → 格纹百褶裙 | 粉衬衫的结果上，裙子 → 亚麻 A 字裙 |
 
-## 下载更多模型
+更多示例（夏威夷花衬衫、卡其裤等）在 [`examples/clothes_swap/`](examples/clothes_swap/)。
+
+## 快速开始
+
+需要：
+
+- Windows 10/11（目前只在 Windows 11 上测试过）
+- NVIDIA 显卡，驱动 ≥ 580。实测用的是 RTX 4090 Laptop 16GB
+- 内存建议 64GB，换装用到的模型要在内存里常驻约 33GB
+- 约 40GB 磁盘空间
+- [git](https://git-scm.com/) 和 [uv](https://docs.astral.sh/uv/)
+
+### 1. 安装
 
 ```bat
-.venv\Scripts\python.exe fetch_model.py <HF 仓库> <仓库内文件路径> <models 下的子目录>
+git clone --recursive https://github.com/killinux/comfyui_study.git
+cd comfyui_study
+uv venv .venv --python 3.13
+uv pip install --python .venv\Scripts\python.exe torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
+uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r ComfyUI\manager_requirements.txt
 ```
 
-例：`.venv\Scripts\python.exe fetch_model.py Comfy-Org/stable-diffusion-1.5 v1-5-pruned-emaonly-fp16.safetensors checkpoints`
+- `ComfyUI` 是 git 子模块，固定在 v0.48.0（35415ae）。
+- 国内网络下，最后一条命令可以加上 `--index-url https://mirrors.cloud.tencent.com/pypi/simple`。
 
-脚本依次尝试 ModelScope 直连、hf-mirror 直连、Hugging Face（经系统代理），中断后重新运行会接着下载。仓库名和文件路径可以在模板的“缺少模型”提示里找到，也可以去 Hugging Face 的模型页面查。
-
-本机实测速度（2026-12-12）：
-
-| 内容 | 最快来源 | 速度 |
-|---|---|---|
-| 模型 | ModelScope 直连 | 12–26 MB/s |
-| 模型（ModelScope 上没有时） | hf-mirror.com 直连 | 约 7 MB/s |
-| PyTorch | download.pytorch.org 直连 | 10–33 MB/s |
-| pip 包 | 腾讯云镜像直连 | 约 12 MB/s |
-| 作为对比：经系统代理访问 Hugging Face / GitHub | | 约 2.5 MB/s |
-
-## 调用 API
-
-先启动 ComfyUI，然后运行：
+### 2. 下载模型（共约 33GB）
 
 ```bat
-.venv\Scripts\python.exe api_demo.py "a lighthouse at dusk, oil painting" --seed 42
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/flux1-dev split_files/diffusion_models/flux1-fill-dev.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py comfyanonymous/flux_text_encoders t5xxl_fp16.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py comfyanonymous/flux_text_encoders clip_l.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Lumina_Image_2.0_Repackaged split_files/vae/ae.safetensors vae
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/sam3.1 checkpoints/sam3.1_multiplex_fp16.safetensors checkpoints
 ```
 
-## 全自动换装流水线（`clothes_swap.py`）
+`fetch_model.py` 的下载方式：
 
-整个流程只用 ComfyUI 自带的节点，不需要装插件：
+- 按 ModelScope → hf-mirror → Hugging Face 的顺序找最快的源。
+- 下载完用 Hugging Face 官方的 sha256 校验，校验通过才放进 `ComfyUI\models\` 下面。
+- 中断后重新运行会接着下载。
 
-| 步骤 | 节点 | 作用 |
+| 模型 | 大小 | 作用 |
 |---|---|---|
-| ① 输入 | LoadImage → ImageScaleToTotalPixels | 缩放到约 1MP 的工作分辨率 |
-| ② 自动识别衣物 | SAM3_Detect（文字提示） | 按英文词（如 `t-shirt`）找到衣物，输出蒙版 |
-| ③ 蒙版羽化 | GrowMask → ImageBlur | 蒙版先向外扩展，再高斯模糊，让新旧边缘自然过渡 |
-| ④ 局部重绘 | FLUX.1 Fill：InpaintModelConditioning + DifferentialDiffusion | 在蒙版内按描述画出新衣服；软蒙版逐像素控制改动强度 |
-| ⑤ 细节修复 | KSampler（denoise 0.35）→ VAEDecodeTiled → ImageCompositeMasked | 在潜空间里接着用 0.35 的强度再重绘一遍，修接缝、补纹理；然后分块解码，按蒙版贴回原图：原分辨率，蒙版外的像素和原图完全一样 |
+| FLUX.1 Fill [dev]（Black Forest Labs） | 23.8GB | 局部重绘：在蒙版里画出新衣服 |
+| T5-XXL + CLIP-L | 9.8GB + 0.25GB | 把衣服描述转成 FLUX 能理解的向量 |
+| FLUX VAE | 0.34GB | 像素图和潜空间之间的转换 |
+| SAM 3.1（Meta） | 1.7GB | 按英文词在图里找出衣物 |
+
+### 3. 启动网页 Demo
+
+双击 `run_web_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。
+
+## 网页 Demo 怎么用
+
+1. **上传照片**：拖进去或点击选择。人物正面、衣服清楚的照片效果最好。
+2. **选要换掉的衣物**：点 T 恤、衬衫、外套、连衣裙、半身裙、牛仔裤、裤子，也可以在输入框里填英文，多个用逗号分隔。新衣服比原来长时，用“T 恤 + 手臂（换长袖）”“半身裙 + 腿（换长裙）”这类组合，见下文“效果和局限”。
+3. **写新衣服的描述**（英文），或者点下面的常用描述，比如“红黑格子衬衫”。
+4. 点 **开始换装**。不确定衣服能不能识别出来时，先点 **只看识别结果**：几秒钟后，会被重绘的区域会标成红色。
+
+完成后，左右拖动图片可以对比换装前后，也可以下载结果。
+
+- **高级设置：**
+  - 随机种子：固定后可以复现同样的结果。
+  - 识别阈值：识别不到时调低。
+  - 蒙版外扩、羽化半径：控制边缘处理。
+- **排队：** 显卡一次只跑一个任务，多个任务会排队。
+- **启动和退出：** ComfyUI 没开时会自动启动，关掉 `run_web_demo.bat` 的窗口就全部退出。
+- **结果位置：** 保存在 `outputs\web_demo\<任务 id>\`。
+- **访问范围：** 只监听本机（127.0.0.1），局域网里的其他设备访问不到。
+
+## 命令行怎么用
 
 ```bat
 rem 换上衣
 .venv\Scripts\python.exe clothes_swap.py 照片.jpg --target t-shirt --prompt "a red and black plaid flannel shirt"
+
 rem 批量处理整个文件夹
 .venv\Scripts\python.exe clothes_swap.py 照片目录 --target jacket --prompt "a beige trench coat" --out 结果目录
+
+rem 短袖换长袖：把手臂也算进要重绘的区域
+.venv\Scripts\python.exe clothes_swap.py 照片.jpg --target "t-shirt, arm" --prompt "a long-sleeve white oxford dress shirt"
+
 rem 只看识别出的蒙版（几秒钟），用来调 --target 和 --threshold
 .venv\Scripts\python.exe clothes_swap.py 照片.jpg --target jeans --mask-only
+
+rem 生成一张虚构人物的测试图
+.venv\Scripts\python.exe clothes_swap.py --make-sample person.png
 ```
 
-ComfyUI 没开时，脚本会自动在后台启动，跑完自动关闭。脚本会先只跑识别：没找到衣物就跳过这张图，不会白跑一分钟重绘。
+| 参数 | 默认值 | 作用 |
+|---|---|---|
+| `--target` | clothes | 要换掉的衣物（英文）。越具体越准：t-shirt、shirt、jacket、dress、jeans、skirt；`clothes` 往往只选中上衣。多个用逗号分隔，比如 `t-shirt, arm` |
+| `--prompt` | — | 新衣服的描述（英文） |
+| `--out` | `outputs\clothes_swap` | 结果保存目录 |
+| `--grow` | 16 | 蒙版向外扩的像素数。新衣服比原来宽大时调大 |
+| `--feather` | 24 | 羽化半径（1–31），越大边缘过渡越柔和 |
+| `--threshold` | 0.5 | SAM3 识别阈值，识别不到时调低 |
+| `--refine-denoise` | 0.35 | 细节修复强度，设成 0 表示跳过 |
+| `--seed` | 随机 | 固定之后结果可以复现 |
+| `--steps` | 20 | 采样步数 |
+| `--fp8` | 关 | 以 fp8 加载 FLUX Fill，内存和显存占用约减半，画质略降（未实测） |
+| `--export-workflow 路径` | — | 导出 `路径.json`（ComfyUI 网页格式）和 `路径_api.json`（API 格式） |
 
-每张图输出到 `outputs\clothes_swap\`（可以用 `--out` 改）：
+每张图输出三个文件：
 
 - `*_result.png`：结果，原分辨率
 - `*_compare.png`：原图 | 蒙版 | 结果
 - `*_mask.png`：羽化后的蒙版
 
-结果 PNG 里带着完整工作流，拖进网页就能看到分好组的节点图。也可以直接把 `workflows\clothes_swap.json` 拖进去。
+脚本的行为：
 
-`examples/clothes_swap/` 里的示例是用下面这些命令生成的。人物都是用 `--make-sample` 生成的虚构人物，最后一条在“换上衣”的结果上再换裙子：
+- ComfyUI 没开时会自动在后台启动，跑完自动关闭。批量处理时，先双击 `run_comfyui.bat` 让 ComfyUI 一直开着，模型就不用每次重新加载。
+- 每张图先只跑识别，没找到衣物就跳过，不会白跑一遍重绘。
+
+<details>
+<summary>示例图是用这些命令生成的</summary>
 
 ```bat
 .venv\Scripts\python.exe clothes_swap.py --make-sample examples\clothes_swap\person.png --seed 7
@@ -98,71 +148,76 @@ ComfyUI 没开时，脚本会自动在后台启动，跑完自动关闭。脚本
 .venv\Scripts\python.exe clothes_swap.py examples\clothes_swap\woman_t-shirt_a-short-sleeve-pastel_result.png --out examples\clothes_swap --target skirt --prompt "a knee-length beige linen a-line skirt" --seed 606
 ```
 
-| 参数 | 默认值 | 作用 |
+</details>
+
+## 原理
+
+| 步骤 | 节点 | 作用 |
 |---|---|---|
-| `--target` | clothes | 要换的衣物（英文）。越具体越准：t-shirt、shirt、jacket、dress、jeans、skirt。`clothes` 往往只选中上衣 |
-| `--prompt` | — | 新衣服的描述（英文） |
-| `--grow` | 16 | 蒙版外扩的像素数。新衣服比原来宽大时（比如 T 恤换成外套）调大 |
-| `--feather` | 24 | 羽化半径（1–31），越大过渡越柔和 |
-| `--threshold` | 0.5 | SAM3 识别阈值，识别不到时调低 |
-| `--refine-denoise` | 0.35 | 细节修复强度，设成 0 表示跳过 |
-| `--seed` | 随机 | 固定之后结果可以复现 |
-| `--fp8` | 关 | 以 fp8 加载 FLUX Fill，内存和显存占用约减半，画质略降（未实测） |
+| ① 输入 | LoadImage → ImageScaleToTotalPixels | 缩放到约 1MP 的工作分辨率 |
+| ② 识别衣物 | SAM3_Detect（文字提示） | 按英文词找到衣物，输出蒙版。多个目标分别识别，再用 MaskComposite 合并 |
+| ③ 蒙版羽化 | GrowMask → ImageBlur | 先向外扩，给新衣服留余量；再做高斯模糊，让边缘从 0 到 1 渐变 |
+| ④ 局部重绘 | FLUX.1 Fill：InpaintModelConditioning + DifferentialDiffusion | 模型能看到周围的身体、光线和背景，在蒙版里按描述画出新衣服。蒙版的灰度决定每个像素改多少，所以新旧之间没有硬边 |
+| ⑤ 细节修复 | KSampler（denoise 0.35）→ VAEDecodeTiled → ImageCompositeMasked | 在潜空间里低强度再重绘一遍，修接缝、补纹理；分块解码，避免显存不够时卡住；最后按蒙版贴回原图：原分辨率，蒙版外的像素和原图完全一样 |
 
-用到的模型共约 36GB，都已下载并校验过：
+想在 ComfyUI 里看完整的节点图，有两种方法：
 
-| 文件 | 目录 | 大小 |
-|---|---|---|
-| `sam3.1_multiplex_fp16.safetensors` | checkpoints | 1.7GB |
-| `flux1-fill-dev.safetensors` | diffusion_models | 23.8GB |
-| `t5xxl_fp16.safetensors`、`clip_l.safetensors` | text_encoders | 9.8GB、0.25GB |
-| `ae.safetensors` | vae | 0.34GB |
+- 双击 `run_comfyui.bat`，打开 http://127.0.0.1:8188 ，把 `workflows\clothes_swap.json` 拖进去。节点按步骤分好了组。
+- 把任意一张结果 PNG 拖进去：图片里带着生成它的工作流。
 
-FLUX.1 Fill [dev] 是非商用许可。不要用别人的照片做换装，除非对方同意。
+## 效果和局限
 
-### 速度和显存
+- **只能在蒙版范围里画。** 新衣服比原来长（短袖换长袖、短裙换长裙）时，要把它会盖住的身体部位也加进 `--target`，比如 `t-shirt, arm`、`skirt, leg`，否则袖子、裙摆会停在原衣服的边上。
+- **边缘可能有残影。** 新衣服比旧衣服窄时，羽化过渡区里会隐约看到旧衣服的轮廓。可以调小 `--feather`，或者调大 `--grow` 试试。
+- **`--target` 要具体。** `clothes` 往往只选中上衣，写 `t-shirt`、`jeans` 这类具体名称更准。拿不准时先用 `--mask-only` 看一眼蒙版。
+- **描述用英文。** SAM3 和 FLUX 的文本编码器都是用英文训练的。
+- **有内容限制。** 描述里要求裸露、脱衣、透视或内衣的请求会被拒绝，命令行和网页都一样；其他服装都可以，包括泳装。
 
-在这台 RTX 4090 Laptop（16GB）上的实测：
+## 速度和硬件
+
+在 RTX 4090 Laptop（16GB）+ 64GB 内存上的实测：
 
 - 模型已经在内存里时，每张图约 1.5 分钟（实测 86 秒）：两轮各 20 步采样，每步约 1.3–1.5 秒。
-- ComfyUI 刚启动后的第一张图，要先把约 32GB 模型（FLUX Fill 23.8GB + T5 9.8GB）读进内存，实测要 8–13 分钟。
-- 这台机器的瓶颈是内存。实测时后台同时开着 Blender、Unity 和其他 Python 任务，物理内存只剩不到 1GB，系统只好用硬盘上的页面文件，单张图慢到了 4–7 分钟。跑之前尽量关掉这些程序。
-- 也可以加 `--fp8`：FLUX 的权重改用 fp8 存储，内存和显存占用大约减半。这个选项我还没有实测。
-- 批量处理时，先双击 `run_comfyui.bat` 让 ComfyUI 一直开着。脚本会直接用它，模型不用每次重新加载。
-- 有别的程序占着显卡（Unreal Editor、Blender、游戏）时会明显变慢。
-- 显存不够时，Windows 会把放不下的部分挪到内存里，而不是报错，表现为程序像卡住一样。FLUX 采样完后显存几乎被它的权重占满，这时整张做 VAE 解码会卡好几分钟。所以流水线改成了分块解码（VAEDecodeTiled），第二轮重绘也直接在潜空间里做，中间不再解码、编码。
-- 想让它在显存不够时直接报错，可以在 NVIDIA 控制面板 → 管理 3D 设置里，把 `CUDA - Sysmem Fallback Policy` 设为 `Prefer No Sysmem Fallback`。这样 ComfyUI 遇到显存不足时会自己释放显存，或者改用分块处理。
+- ComfyUI 刚启动后的第一张图，要先把约 32GB 模型读进内存，实测 4–13 分钟。
+- **瓶颈是内存。** 后台开着 Blender、Unity 这类程序时，物理内存被占满，系统只好用硬盘上的页面文件，单张图会慢到 4–9 分钟。跑之前尽量关掉它们，或者试试 `--fp8`。
+- **显存溢出时看起来像卡住。** 显存不够时，Windows 会把放不下的部分挪到内存里，而不是报错，程序看起来就像卡住了。流水线已经用分块解码避开了最容易出问题的那一步。
+- **想让显存不够时直接报错**，可以在 NVIDIA 控制面板 → 管理 3D 设置里，把 `CUDA - Sysmem Fallback Policy` 设为 `Prefer No Sysmem Fallback`。
 
-## 在新机器上搭建
+## 仓库里还有什么
 
-需要 NVIDIA 显卡（驱动 ≥ 580）、git 和 [uv](https://docs.astral.sh/uv/)。`ComfyUI` 是 git 子模块，固定在 v0.48.0（35415ae）。
+| 路径 | 说明 |
+|---|---|
+| `clothes_swap.py` | 换装流水线：命令行入口 + 网页 Demo 共用的处理流程 |
+| `web_demo.py`、`web/index.html`、`run_web_demo.bat` | 网页 Demo（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
+| `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
+| `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
+| `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
+| `api_demo.py` | 通过 API 调用 ComfyUI 出图的最小示例（SD1.5 文生图） |
+| `fetch_model.py` | 模型下载工具：找最快的源，并校验官方 sha256 |
+| `ComfyUI/` | ComfyUI 官方源码（git 子模块）。模型在 `ComfyUI/models/`，结果在 `ComfyUI/output/` |
+
+`api_demo.py` 用到 SD1.5 模型，运行前先下载：
 
 ```bat
-git clone --recursive https://github.com/killinux/comfyui_study.git
-cd comfyui_study
-uv venv .venv --python 3.13
-uv pip install --python .venv\Scripts\python.exe torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu130
-uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r ComfyUI\manager_requirements.txt
 .venv\Scripts\python.exe fetch_model.py Comfy-Org/stable-diffusion-1.5 v1-5-pruned-emaonly-fp16.safetensors checkpoints
+.venv\Scripts\python.exe api_demo.py "a lighthouse at dusk, oil painting" --seed 42
 ```
 
-在国内网络下，安装依赖的第二条命令可以加上 `--index-url https://mirrors.cloud.tencent.com/pypi/simple`。换装还需要另外 5 个模型：直接运行 `clothes_swap.py`，缺哪个它会打印出对应的 `fetch_model.py` 下载命令。
-
-## 更新
+## 更新 ComfyUI
 
 ```bat
 git submodule update --remote ComfyUI
-uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r ComfyUI\manager_requirements.txt --index-url https://mirrors.cloud.tencent.com/pypi/simple
+uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r ComfyUI\manager_requirements.txt
 git add ComfyUI
 git commit -m "Update ComfyUI"
 ```
 
-最后两条把子模块的新版本记进本仓库。直连 GitHub 太慢时，第一条可以改成 `git -c http.proxy=http://127.0.0.1:<代理端口> submodule update --remote ComfyUI`。
+直连 GitHub 太慢时，第一条可以改成 `git -c http.proxy=http://127.0.0.1:<代理端口> submodule update --remote ComfyUI`。
 
-## 注意
+## 注意事项
 
-- 不要加 `--lowvram` 之类号称能提速的启动参数，官方 README 说它们实际上会更慢。`run_comfyui.bat` 里的 `--enable-manager` 只是打开插件管理器。
-- 模型优先选 fp8 版本。40 系显卡没有 fp4 硬件加速。官方不建议用 GGUF，推荐用 ComfyUI 原生的量化格式。
-- 生成前先关掉游戏，它们会占用显存和 GPU。
-- 本机的 SSD 处于 Intel VMD/RAID 模式，ComfyUI 测不出磁盘速度（日志里显示 `fast_disk=False`），所以会用内存来放卸载的权重，内存紧张时就会变慢（见上文“速度和显存”）。以后跑超大模型时，可以试试 `run_comfyui.bat --fast-disk`，对比一下速度。
-- `run_comfyui.bat` 会读取 Windows 系统代理，只让本次 ComfyUI 里访问 GitHub 的 git 操作（安装自定义节点）走代理，不会修改全局 git 配置。
+- **许可：** FLUX.1 Fill [dev] 是非商用许可，学习和个人使用没问题，商用要另外取得授权。
+- **照片授权：** 只处理你有权使用的照片。用别人的照片换装，要先得到对方同意。
+- **启动参数：** 不要加 `--lowvram` 之类号称能提速的启动参数，ComfyUI 官方说它们实际上会更慢。
+- **模型格式：** 模型优先选 fp8 版本，40 系显卡没有 fp4 硬件加速。官方不建议用 GGUF，推荐 ComfyUI 原生的量化格式。
+- **git 代理：** `run_comfyui.bat` 会读取 Windows 系统代理，只让本次 ComfyUI 里安装自定义节点的 git 操作走代理，不改全局 git 配置。

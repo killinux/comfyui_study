@@ -17,6 +17,7 @@
 ComfyUI 没在运行时会自动在后台启动，跑完自动关闭。--target 和 --prompt 请用英文。
 """
 import argparse
+import ctypes
 import hashlib
 import json
 import random
@@ -78,6 +79,25 @@ GROUPS = {
 WIDGET_TYPES = {"INT", "FLOAT", "STRING", "BOOLEAN", "COMBO"}
 
 
+def layout(nid):
+    """节点在网页里的位置。追加识别的节点（id 从 40 开始）依次排在“SAM3 识别”下面。"""
+    return LAYOUT.get(nid) or ("detect", 400, 560 + (int(nid) - 40) * 175, 340, 150)
+# 换装处理的是真人照片：只拦裸露、脱衣、透视和内衣这几类（会被用来生成未经同意的裸露图像），其他描述都放行
+BLOCKED_PROMPT = re.compile(
+    r"\b(nude|nudity|naked|nsfw|topless|bottomless|undress\w*|unclothed|lingerie|underwear|bras?|panties|thong|"
+    r"see[- ]?through|sheer|transparent|no clothes|without clothes|remov\w*[\w\s]{0,20}cloth\w*)\b"
+    r"|裸|内衣|透明|透视|情趣|走光|脱衣", re.IGNORECASE)
+
+
+class SwapError(Exception):
+    """流水线里可以预料的错误（缺模型、识别不到、ComfyUI 报错等），消息直接给用户看。"""
+
+
+def check_prompt(text):
+    if text and BLOCKED_PROMPT.search(text):
+        raise SwapError("这个描述涉及裸露、脱衣、透视或内衣，换装流水线不处理这类请求")
+
+
 # ---------- 和 ComfyUI 通信 ----------
 
 def api(path, payload=None, timeout=120):
@@ -100,13 +120,15 @@ def start_server():
     log_path = COMFY_DIR / "user" / "clothes_swap_server.log"
     log_path.parent.mkdir(exist_ok=True)
     print(f"ComfyUI 没在运行，正在后台启动（日志：{log_path}）...", flush=True)
+    # 有控制台窗口时让 ComfyUI 共用它：关掉窗口它也跟着退出，不会留在后台占内存；没有窗口时也不弹出新窗口
+    flags = 0 if ctypes.windll.kernel32.GetConsoleWindow() else subprocess.CREATE_NO_WINDOW
     proc = subprocess.Popen([str(VENV_PYTHON), "main.py"], cwd=COMFY_DIR, stdout=open(log_path, "wb"),
-                            stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NO_WINDOW)
+                            stderr=subprocess.STDOUT, creationflags=flags)
     deadline = time.time() + 300
     while True:
         if proc.poll() is not None or time.time() > deadline:
             stop_server(proc)
-            sys.exit(f"ComfyUI 启动失败，请看日志 {log_path}")
+            raise SwapError(f"ComfyUI 启动失败，请看日志 {log_path}")
         if server_up():
             try:
                 api("/system_stats", timeout=30)
@@ -152,19 +174,19 @@ def run(nodes, label, workflow=None):
     try:
         prompt_id = api("/prompt", payload)["prompt_id"]
     except urllib.error.HTTPError as e:
-        sys.exit("ComfyUI 拒绝了这个工作流：\n" + e.read().decode("utf-8", "replace"))
+        raise SwapError("ComfyUI 拒绝了这个工作流：\n" + e.read().decode("utf-8", "replace"))
     start = last = time.time()
     while True:
         try:
             entry = api(f"/history/{prompt_id}").get(prompt_id)
         except OSError:
             if not server_up():
-                sys.exit(f"ComfyUI 意外退出了（{label}）")
+                raise SwapError(f"ComfyUI 意外退出了（{label}）")
             entry = None  # 一时没回应（比如内存紧张），继续等
         status = (entry or {}).get("status", {})
         if status.get("status_str") == "error":
             err = next((m[1] for m in status.get("messages", []) if m[0] == "execution_error"), {})
-            sys.exit(f"ComfyUI 执行出错（{label}，节点 {err.get('node_type')}）：{err.get('exception_message')}")
+            raise SwapError(f"ComfyUI 执行出错（{label}，节点 {err.get('node_type')}）：{err.get('exception_message')}")
         if status.get("completed"):
             break
         if time.time() - last >= 15:
@@ -197,11 +219,24 @@ def build_nodes(image, a, seed):
     node(n, "1", "LoadImage", "输入图片", image=image)
     node(n, "2", "ImageScaleToTotalPixels", "缩放到工作分辨率", image=["1", 0], upscale_method="lanczos",
          megapixels=a.megapixels, resolution_steps=16)
+    targets = [t.strip() for t in a.target.split(",") if t.strip()]
+    if not targets:
+        raise SwapError("请填写要换的衣物")
     node(n, "3", "CheckpointLoaderSimple", "加载 SAM3", ckpt_name=SAM3_MODEL)
-    node(n, "4", "CLIPTextEncode", "要换的衣物（英文）", clip=["3", 1], text=a.target)
+    node(n, "4", "CLIPTextEncode", "要换的衣物（英文）", clip=["3", 1], text=targets[0])
     node(n, "5", "SAM3_Detect", "SAM3 识别", model=["3", 0], image=["2", 0], conditioning=["4", 0],
          threshold=a.threshold, refine_iterations=2, individual_masks=False)
-    node(n, "6", "GrowMask", "蒙版外扩", mask=["5", 0], expand=a.grow, tapered_corners=True)
+    mask = ["5", 0]
+    # 多个目标（如 "t-shirt, arm"）分别识别再合并蒙版：换长袖、长裙时把手臂、腿也算进去，新衣服才有地方画
+    for i, extra in enumerate(targets[1:]):
+        base = 40 + 3 * i
+        node(n, str(base), "CLIPTextEncode", f"追加识别：{extra}", clip=["3", 1], text=extra)
+        node(n, str(base + 1), "SAM3_Detect", f"SAM3 识别：{extra}", model=["3", 0], image=["2", 0],
+             conditioning=[str(base), 0], threshold=a.threshold, refine_iterations=2, individual_masks=False)
+        node(n, str(base + 2), "MaskComposite", "合并蒙版", destination=mask, source=[str(base + 1), 0],
+             x=0, y=0, operation="add")
+        mask = [str(base + 2), 0]
+    node(n, "6", "GrowMask", "蒙版外扩", mask=mask, expand=a.grow, tapered_corners=True)
     node(n, "7", "ImageBlur", "边缘羽化", image=["6", 0], blur_radius=a.feather, sigma=max(0.1, min(10.0, round(a.feather / 3, 1))))
     add_flux(n, a.prompt or "", a.guidance, a.fp8)
     node(n, "15", "InpaintModelConditioning", "重绘条件", positive=["13", 0], negative=["14", 0], vae=["10", 0],
@@ -271,7 +306,7 @@ def to_ui_workflow(nodes, info):
                 inputs.append({"name": name, "type": link[5], "link": link[0]})
             else:
                 inputs.append({"name": name, "type": spec[0], "link": None})
-        _, x, y, w, h = LAYOUT[nid]
+        _, x, y, w, h = layout(nid)
         ui_nodes.append({"id": int(nid), "type": nd["class_type"], "title": nd["_meta"]["title"], "pos": [x, y],
                          "size": [w, h], "flags": {}, "order": order, "mode": 0, "inputs": inputs,
                          "properties": {"Node name for S&R": nd["class_type"]}, "widgets_values": widgets})
@@ -281,7 +316,7 @@ def to_ui_workflow(nodes, info):
                          for i, name in enumerate(d["output_name"])]
     groups = []
     for key, (title, color) in GROUPS.items():
-        boxes = [LAYOUT[nid][1:] for nid in nodes if LAYOUT[nid][0] == key]
+        boxes = [layout(nid)[1:] for nid in nodes if layout(nid)[0] == key]
         if boxes:
             x0, y0 = min(b[0] for b in boxes) - 20, min(b[1] for b in boxes) - 80
             x1, y1 = max(b[0] + b[2] for b in boxes) + 20, max(b[1] + b[3] for b in boxes) + 20
@@ -301,7 +336,7 @@ def combo_options(info, node_type, name):
 def check_models(info):
     missing = [cmd for node_type, name, f, cmd in REQUIRED_MODELS if f not in combo_options(info, node_type, name)]
     if missing:
-        sys.exit("缺少模型文件，请先运行：\n" + "\n".join(f"  .venv\\Scripts\\python.exe fetch_model.py {c}" for c in missing))
+        raise SwapError("缺少模型文件，请先运行：\n" + "\n".join(f"  .venv\\Scripts\\python.exe fetch_model.py {c}" for c in missing))
 
 
 def slug(text, words=4):
@@ -325,14 +360,41 @@ def mask_coverage(path):
     return sum(hist[128:]) / sum(hist)
 
 
+def swap_one(path, a, seed, out_dir, info, on_mask=None):
+    """处理一张图：先只跑识别，找到衣物后再重绘 + 细节修复。
+    返回 {"mask", "result", "compare", "coverage"}；没识别到衣物或只看蒙版时，result 和 compare 为 None。"""
+    if not a.mask_only:
+        check_prompt(a.prompt)
+    stem = f"{path.stem}_{slug(a.target, 3)}" + (f"_{slug(a.prompt)}" if a.prompt and not a.mask_only else "")
+    nodes = build_nodes(upload_image(path), a, seed)
+    out = {"mask": out_dir / f"{stem}_mask.png", "result": None, "compare": None}
+
+    # 第一段：只跑识别，先确认找到了衣物
+    fetch_output(run(upstream(nodes, "29"), "识别衣物")["29"]["images"][0], out["mask"])
+    out["coverage"] = mask_coverage(out["mask"])
+    if on_mask:
+        on_mask(out)
+    if out["coverage"] == 0 or a.mask_only:
+        return out
+
+    # 第二段：重绘 + 细节修复（识别部分命中缓存，不会重复计算）
+    outputs = run(nodes, "重绘 + 细节修复", to_ui_workflow(nodes, info))
+    for nid, key in (("24", "result"), ("28", "compare")):
+        out[key] = out_dir / f"{stem}_{key}.png"
+        fetch_output(outputs[nid]["images"][0], out[key])
+    return out
+
+
 def make_sample(a, info):
     dest = Path(a.make_sample)
     dest.parent.mkdir(parents=True, exist_ok=True)
     seed = a.seed if a.seed is not None else random.randrange(2**32)
+    prompt = a.prompt or SAMPLE_PROMPT
+    check_prompt(prompt)
     n = {}
     node(n, "1", "EmptyImage", "灰色画布", width=832, height=1216, batch_size=1, color=0x808080)
     node(n, "2", "SolidMask", "整张都重绘", value=1.0, width=832, height=1216)
-    add_flux(n, a.prompt or SAMPLE_PROMPT, a.guidance, a.fp8)
+    add_flux(n, prompt, a.guidance, a.fp8)
     node(n, "15", "InpaintModelConditioning", "条件", positive=["13", 0], negative=["14", 0], vae=["10", 0],
          pixels=["1", 0], mask=["2", 0], noise_mask=False)
     node(n, "16", "KSampler", "采样", model=["8", 0], seed=seed, steps=28, cfg=1.0, sampler_name="euler",
@@ -348,7 +410,9 @@ def main():
     sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("inputs", nargs="*", help="图片文件或文件夹")
-    ap.add_argument("--target", default="clothes", help="要换掉的衣物（英文）：shirt / t-shirt / jacket / dress / jeans / clothes ...")
+    ap.add_argument("--target", default="clothes",
+                    help="要换掉的衣物（英文）：shirt / t-shirt / jacket / dress / jeans ...；多个用逗号分隔，"
+                         "如 't-shirt, arm'（换长袖时把手臂也算进去）")
     ap.add_argument("--prompt", help="新衣服的描述（英文），如 'a red plaid flannel shirt'")
     ap.add_argument("--out", help="结果保存目录，默认 outputs\\clothes_swap")
     ap.add_argument("--seed", type=int, help="不填则每张图随机")
@@ -369,8 +433,17 @@ def main():
     if a.inputs and not (a.prompt or a.mask_only):
         ap.error("请用 --prompt 描述新衣服（只看蒙版时用 --mask-only）")
 
-    proc = None if server_up() else start_server()
+    def report_mask(out):
+        if out["coverage"] == 0:
+            print(f"    没有识别到 '{a.target}'，跳过。换个说法（shirt / t-shirt / jacket / clothes）或调低 --threshold")
+        else:
+            print(f"    蒙版覆盖画面 {out['coverage']:.1%}：{out['mask']}", flush=True)
+
+    proc = None
     try:
+        if not a.mask_only:
+            check_prompt(a.prompt)
+        proc = None if server_up() else start_server()
         info = api("/object_info", timeout=120)
         check_models(info)
         if a.make_sample:
@@ -380,34 +453,21 @@ def main():
         out_dir.mkdir(parents=True, exist_ok=True)
         for i, path in enumerate(images, 1):
             seed = a.seed if a.seed is not None else random.randrange(2**32)
-            stem = f"{path.stem}_{slug(a.target, 2)}" + (f"_{slug(a.prompt)}" if a.prompt else "")
             print(f"[{i}/{len(images)}] {path.name}  target={a.target!r}  seed={seed}", flush=True)
-            nodes = build_nodes(upload_image(path), a, seed)
-            workflow = to_ui_workflow(nodes, info)
             if a.export_workflow:
+                nodes = build_nodes(upload_image(path), a, seed)
                 base = Path(a.export_workflow)
                 base.parent.mkdir(parents=True, exist_ok=True)
-                base.with_name(base.name + ".json").write_text(json.dumps(workflow, ensure_ascii=False, indent=1), encoding="utf-8")
+                base.with_name(base.name + ".json").write_text(
+                    json.dumps(to_ui_workflow(nodes, info), ensure_ascii=False, indent=1), encoding="utf-8")
                 base.with_name(base.name + "_api.json").write_text(json.dumps(nodes, ensure_ascii=False, indent=1), encoding="utf-8")
                 print(f"    已导出工作流：{base}.json / {base}_api.json")
-
-            # 第一段：只跑识别，先确认找到了衣物
-            mask_file = out_dir / f"{stem}_mask.png"
-            fetch_output(run(upstream(nodes, "29"), "识别衣物")["29"]["images"][0], mask_file)
-            coverage = mask_coverage(mask_file)
-            if coverage == 0:
-                print(f"    没有识别到 '{a.target}'，跳过。换个说法（shirt / t-shirt / jacket / clothes）或调低 --threshold")
-                continue
-            print(f"    蒙版覆盖画面 {coverage:.1%}：{mask_file}")
-            if a.mask_only:
-                continue
-
-            # 第二段：重绘 + 细节修复（识别部分命中缓存，不会重复计算）
-            outputs = run(nodes, "重绘 + 细节修复", workflow)
-            for nid, suffix in (("24", "result"), ("28", "compare")):
-                dest = out_dir / f"{stem}_{suffix}.png"
-                fetch_output(outputs[nid]["images"][0], dest)
-                print(f"    已保存：{dest}")
+            out = swap_one(path, a, seed, out_dir, info, on_mask=report_mask)
+            for key in ("result", "compare"):
+                if out[key]:
+                    print(f"    已保存：{out[key]}")
+    except SwapError as e:
+        sys.exit(str(e))
     finally:
         if proc:
             stop_server(proc)
