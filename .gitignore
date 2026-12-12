@@ -5,3 +5,6 @@ __pycache__/
 # Generated results and partial downloads
 outputs/
 *.part
+
+# Chrome writes this next to a local page it opens
+debug.log
