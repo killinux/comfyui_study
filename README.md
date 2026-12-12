@@ -72,6 +72,17 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 
 双击 `run_web_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。
 
+### 启动和关闭
+
+| 要做什么 | 怎么做 |
+|---|---|
+| 打开网页换装 Demo | 双击 `run_web_demo.bat`，会自动打开 http://127.0.0.1:7860 |
+| 打开 ComfyUI 原生界面 | 双击 `run_comfyui.bat`，然后打开 http://127.0.0.1:8188 |
+| 关闭用上面方式打开的 | 关掉对应的黑色窗口，或者在窗口里按 Ctrl+C |
+| 关闭在后台运行、没有窗口的 | 双击 `stop_comfyui.bat`。只关本项目启动的 ComfyUI 和网页 Demo，不影响其他程序 |
+
+两个可以同时开：先开 `run_comfyui.bat`，再开 `run_web_demo.bat`，网页 Demo 会直接用已经开着的 ComfyUI。这时关掉网页 Demo 的窗口，ComfyUI 不会跟着关。
+
 ## 网页 Demo 怎么用
 
 1. **上传照片**：拖进去或点击选择。人物正面、衣服清楚的照片效果最好。
@@ -215,6 +226,7 @@ rem 生成一张虚构人物的测试图
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
 | `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |
 | `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
+| `stop_comfyui.bat`、`stop_comfyui.py` | 关掉本项目在运行的 ComfyUI 和网页 Demo，包括后台没有窗口的。加 `--list` 只列出不关闭 |
 | `api_demo.py` | 通过 API 调用 ComfyUI 出图的最小示例（SD1.5 文生图） |
 | `fetch_model.py` | 模型下载工具：找最快的源，并校验官方 sha256 |
 | `ComfyUI/` | ComfyUI 官方源码（git 子模块）。模型在 `ComfyUI/models/`，结果在 `ComfyUI/output/` |
