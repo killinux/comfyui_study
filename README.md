@@ -9,7 +9,7 @@
 
 全部用 ComfyUI 自带的节点，不需要装插件，在本机运行。提供两种用法：**网页 Demo**（拖进照片、点一下）和**命令行**（可以批量处理）。
 
-网页 Demo 里另外还有两个页面：**指令编辑**（FLUX 3 Image Klein，上传照片、用一句话说怎么改，能把短袖改成长袖、短裙改成长裙）和**文生图**（FLUX.1）。
+网页 Demo 里另外还有三个页面：**指令编辑**（FLUX 3 Image Klein，上传照片、用一句话说怎么改，能把短袖改成长袖、短裙改成长裙）、**局部重绘**（OneReward，自己涂出要改的区域，或者往四周扩图）和**文生图**（FLUX.1）。
 
 ![T 恤换成红黑格子衬衫：原图 | 蒙版 | 结果](examples/clothes_swap/person_t-shirt_a-short-sleeve-red_compare.png)
 
@@ -76,11 +76,12 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 
 ### 3. 启动网页 Demo
 
-双击 `run_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。三个 Demo 在同一个页面，用顶部的标签切换：
+双击 `run_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。几个 Demo 在同一个页面，用顶部的标签切换：
 
 | 标签 | 地址 | 做什么 | 要的模型 |
 |---|---|---|---|
 | 指令编辑 · FLUX 3 Klein | http://127.0.0.1:7860/edit/ | 上传照片，用一句话说怎么改 | 见下文“指令编辑 Demo” |
+| 局部重绘 · OneReward | http://127.0.0.1:7860/fill/ | 涂出要改的区域、写要画成什么；或者往四周扩图 | 见下文“局部重绘 Demo” |
 | 换装 · FLUX.1 Fill | http://127.0.0.1:7860/swap/ | 上传照片，选衣物、写新衣服的描述 | 上面第 2 步的模型 |
 | 文生图 · FLUX.1 | http://127.0.0.1:7860/t2i/ | 写一句描述，生成一张图 | 见下文“文生图 Demo” |
 
@@ -100,7 +101,7 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 
 - 先开 `run_comfyui.bat`，再开 `run_demo.bat`，Demo 会直接用已经开着的 ComfyUI。这时关掉 Demo 的窗口，ComfyUI 不会跟着关。
 - 不先开 `run_comfyui.bat` 的话，ComfyUI 由 Demo 启动，关掉 Demo 的窗口时它也跟着关。
-- 三个 Demo 共用一个显卡队列，任务按提交顺序一个一个跑。它们用的模型不同，轮流用时，每次切换后的第一张图要重新加载模型。
+- 所有 Demo 共用一个显卡队列，任务按提交顺序一个一个跑。它们用的模型不同，轮流用时，每次切换后的第一张图要重新加载模型。
 
 改了代码怎么生效：命令行每次运行都会重新读代码，直接跑就行；网页 Demo 要双击 `clean_cache.bat` 重启；只改了 `demos\web\` 下的页面的话，刷新浏览器就行。
 
@@ -159,6 +160,27 @@ set MODELSCOPE_API_TOKEN=你的访问令牌
 - **结果位置：** `outputs\edit_demo\<任务 id>\`，里面有上传的照片、`before.png`（缩放裁切成和结果一样大的原图）和 `result.png`。
 - **有内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝。
 - **工作流：** 节点和参数取自 ComfyUI 自带的模板“FLUX 3 Image Klein 蒸馏版：图像编辑”（`image_flux3_klein_distilled_image_edit`），代码在 `demos\edit.py`。模板里可选的提示词扩写模型没有用。
+
+## 局部重绘 Demo（OneReward）
+
+自己用画笔涂出要改的区域，写一句要画成什么；或者把照片往四周扩。模型是 OneReward：字节跳动在 FLUX.1 Fill dev 上用人类偏好做强化学习微调的版本，局部重绘、扩图的效果比原版好。和指令编辑不同，它只重画涂到的地方，其他像素和原图完全一样。
+
+**先下载模型（11.9GB）。** 不用登录；文本编码器和 VAE 跟换装流水线共用，已经下过就不用再下：
+
+```bat
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/OneReward_repackaged split_files/diffusion_models/flux.1-fill-dev-OneReward-transformer_fp8.safetensors diffusion_models
+```
+
+**用法：** 打开 http://127.0.0.1:7860/fill/ ，或者点页面顶部的“局部重绘”。
+
+- **局部重绘：** 上传照片，用画笔在照片上涂出要改的地方（可以调画笔大小，用橡皮擦改），写要画成什么，中文、英文都可以，也可以点示例（衣服、墨镜、草帽、写字的木牌等），然后点 **开始重绘**。完成后左右拖动对比前后。
+- **扩图：** 切到“扩图”，设置上下左右各扩多少像素（照片上的棋盘格就是要补画的部分），描述可以不写，点 **开始扩图**。结果里的虚线框是原图的位置。
+- **高级设置：** 步数（默认 20）、引导强度（默认 30）、随机种子，默认值取自官方模板。
+- **分辨率：** 照片先缩到约 100 万像素再生成。局部重绘的结果放大回原图尺寸，再按涂抹区域（边缘扩几个像素并羽化）贴回原图；扩图的结果是约 100 万像素的原图加上扩出来的部分。
+- **结果位置：** `outputs\fill_demo\<任务 id>\`，里面有上传的照片、`mask.png`（涂抹区域）和 `result.png`。
+- **有内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝。
+- **工作流：** 节点和参数取自 ComfyUI 自带的模板“OneReward”（`image_flux.1_fill_dev_OneReward`），代码在 `demos\fill.py`。模板里可选的“去除物体”LoRA 没有接：它会把涂掉的东西当作不存在，涂在人身上的衣服上就等于脱衣。
+- **许可：** OneReward 是 CC BY-NC 4.0，只能非商用。
 
 ## 文生图 Demo
 
@@ -302,7 +324,7 @@ rem 生成一张虚构人物的测试图
 |---|---|
 | `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
 | `demo.py`、`run_demo.bat` | 网页 Demo 的入口：三个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
-| `demos/` | 三个 Demo 的代码：`edit.py` 指令编辑、`swap.py` 换装、`t2i.py` 文生图，`common.py` 是共用的任务队列和接口；页面在 `demos/web/` |
+| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
 | `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
