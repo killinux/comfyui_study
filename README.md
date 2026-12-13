@@ -9,6 +9,8 @@
 
 全部用 ComfyUI 自带的节点，不需要装插件，在本机运行。提供两种用法：**网页 Demo**（拖进照片、点一下）和**命令行**（可以批量处理）。
 
+网页 Demo 里另外还有两个页面：**指令编辑**（FLUX 3 Image Klein，上传照片、用一句话说怎么改，能把短袖改成长袖、短裙改成长裙）和**文生图**（FLUX.1）。
+
 ![T 恤换成红黑格子衬衫：原图 | 蒙版 | 结果](examples/clothes_swap/person_t-shirt_a-short-sleeve-red_compare.png)
 
 ## 效果
@@ -60,6 +62,10 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 - 按 ModelScope → hf-mirror → Hugging Face 的顺序找最快的源。
 - 下载完用 Hugging Face 官方的 sha256 校验，校验通过才放进 `ComfyUI\models\` 下面。
 - 中断后重新运行会接着下载。
+- 要登录申请的仓库（比如 FLUX 3 Image Klein），不登录时 Hugging Face 会隐藏 sha256，ModelScope 也不给下载：
+  - 先在 ModelScope 的模型页申请访问。
+  - 批准后，把访问令牌设成环境变量 `MODELSCOPE_API_TOKEN` 再运行：`set MODELSCOPE_API_TOKEN=你的令牌`。
+  - 这种情况下改用 ModelScope 的 sha256 校验，并核对文件大小和 Hugging Face 一致。
 
 | 模型 | 大小 | 作用 |
 |---|---|---|
@@ -70,28 +76,37 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 
 ### 3. 启动网页 Demo
 
-双击 `run_web_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。
+双击 `run_demo.bat`，浏览器会自动打开 http://127.0.0.1:7860 。三个 Demo 在同一个页面，用顶部的标签切换：
+
+| 标签 | 地址 | 做什么 | 要的模型 |
+|---|---|---|---|
+| 指令编辑 · FLUX 3 Klein | http://127.0.0.1:7860/edit/ | 上传照片，用一句话说怎么改 | 见下文“指令编辑 Demo” |
+| 换装 · FLUX.1 Fill | http://127.0.0.1:7860/swap/ | 上传照片，选衣物、写新衣服的描述 | 上面第 2 步的模型 |
+| 文生图 · FLUX.1 | http://127.0.0.1:7860/t2i/ | 写一句描述，生成一张图 | 见下文“文生图 Demo” |
+
+某个 Demo 缺模型时，其他的照常能用；缺模型的那个在提交时会提示怎么下载。
 
 ### 启动和关闭
 
 | 要做什么 | 怎么做 |
 |---|---|
-| 打开网页换装 Demo | 双击 `run_web_demo.bat`，会自动打开 http://127.0.0.1:7860 |
-| 打开文生图 Demo | 双击 `run_t2i_demo.bat`，会自动打开 http://127.0.0.1:7861 |
+| 打开网页 Demo | 双击 `run_demo.bat`，会自动打开 http://127.0.0.1:7860 |
 | 打开 ComfyUI 原生界面 | 双击 `run_comfyui.bat`，然后打开 http://127.0.0.1:8188 |
 | 关闭用上面方式打开的 | 关掉对应的黑色窗口，或者在窗口里按 Ctrl+C |
 | 关闭在后台运行、没有窗口的 | 双击 `stop_comfyui.bat`。只关本项目启动的 ComfyUI 和网页 Demo，不影响其他程序 |
 | 改了代码、清理缓存后重启 | 双击 `clean_cache.bat`：关掉 ComfyUI 和网页 Demo（内存里的模型和缓存随之释放），删临时文件，问要不要删生成的图片，再把刚才开着的重新打开，改过的代码这时就生效了 |
 
-几个可以同时开，共用同一个 ComfyUI：
+两个可以同时开，共用同一个 ComfyUI：
 
-- 先开 `run_comfyui.bat`，再开 `run_web_demo.bat` 或 `run_t2i_demo.bat`，它们会直接用已经开着的 ComfyUI。这时关掉某个 Demo 的窗口，ComfyUI 不会跟着关。
-- 不先开 `run_comfyui.bat` 的话，ComfyUI 由第一个打开的 Demo 启动，关掉那个 Demo 的窗口时它也跟着关。这时文生图 Demo 会在下一个任务开始时自己把 ComfyUI 重新启动，换装 Demo 则需要重新打开。
-- 换装和文生图用的模型不同，轮流用时，每次切换后的第一张图要重新加载模型。
+- 先开 `run_comfyui.bat`，再开 `run_demo.bat`，Demo 会直接用已经开着的 ComfyUI。这时关掉 Demo 的窗口，ComfyUI 不会跟着关。
+- 不先开 `run_comfyui.bat` 的话，ComfyUI 由 Demo 启动，关掉 Demo 的窗口时它也跟着关。
+- 三个 Demo 共用一个显卡队列，任务按提交顺序一个一个跑。它们用的模型不同，轮流用时，每次切换后的第一张图要重新加载模型。
 
-改了代码怎么生效：命令行每次运行都会重新读代码，直接跑就行；两个网页 Demo 要双击 `clean_cache.bat` 重启；只改了 `web/` 下的页面的话，刷新浏览器就行。
+改了代码怎么生效：命令行每次运行都会重新读代码，直接跑就行；网页 Demo 要双击 `clean_cache.bat` 重启；只改了 `demos\web\` 下的页面的话，刷新浏览器就行。
 
-## 网页 Demo 怎么用
+## 换装 Demo 怎么用
+
+打开 http://127.0.0.1:7860/swap/ ，或者点页面顶部的“换装”。
 
 1. **上传照片**：拖进去或点击选择。人物正面、衣服清楚的照片效果最好。
 2. **选要换掉的衣物**：点 T 恤、衬衫、外套、连衣裙、半身裙、牛仔裤、裤子，也可以在输入框里填英文。多个用逗号分隔，可以一次换几件，比如“T 恤 + 牛仔裤”。
@@ -105,9 +120,45 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
   - 识别阈值：识别不到时调低。
   - 蒙版外扩、羽化半径：控制边缘处理。
 - **排队：** 显卡一次只跑一个任务，多个任务会排队。
-- **启动和退出：** ComfyUI 没开时会自动启动，关掉 `run_web_demo.bat` 的窗口就全部退出。
+- **启动和退出：** ComfyUI 没开时会自动启动，关掉 `run_demo.bat` 的窗口就全部退出。
 - **结果位置：** 保存在 `outputs\web_demo\<任务 id>\`。
 - **访问范围：** 只监听本机（127.0.0.1），局域网里的其他设备访问不到。
+
+## 指令编辑 Demo（FLUX 3 Image Klein）
+
+上传一张照片，用一句话说要改什么，FLUX 3 Image Klein 按这句话重新生成整张图。它不靠蒙版圈定范围，所以换装流水线做不到的“变长”它能做：
+
+| T 恤 → 红黑格子短袖衬衫 | T 恤 → 藏青色长袖衬衫 | 短裙 → 及踝百褶长裙 |
+|---|---|---|
+| ![](examples/flux3_klein/person_plaid_compare.jpg) | ![](examples/flux3_klein/person_longsleeve_compare.jpg) | ![](examples/flux3_klein/woman_maxiskirt_compare.jpg) |
+
+每张图左边是原图，右边是结果。用的是 16 步、随机种子 42，提示词写的是“把什么换成什么，其他保持不变”。
+
+**先下载模型（共约 11GB）。** 这个仓库要登录申请：
+
+1. 用自己的账号打开 https://www.modelscope.cn/models/black-forest-labs/flux-3-image-klein-comfy ，申请访问（FLUX Kommunity License）。
+2. 批准后，在 https://www.modelscope.cn/my/myaccesstoken 复制访问令牌。
+3. 运行：
+
+```bat
+set MODELSCOPE_API_TOKEN=你的访问令牌
+.venv\Scripts\python.exe fetch_model.py black-forest-labs/flux-3-image-klein-comfy diffusion_models/flux3-image-klein-int8-convrot.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py black-forest-labs/flux-3-image-klein-comfy text_encoders/qwen3vl_4b_int8_convrot.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py black-forest-labs/flux-3-image-klein-comfy vae/flux2-vae.safetensors vae
+```
+
+**用法：** 打开 http://127.0.0.1:7860/edit/ （`run_demo.bat` 默认打开的就是这一页）。
+
+1. 上传照片。
+2. 写要怎么改，中文、英文都可以，比如“把白色 T 恤换成红黑格子的短袖衬衫，其他保持不变”。也可以点下面的示例：换衣服、短袖改长袖、短裙改长裙、换背景、变成水彩画。
+3. 点 **开始编辑**。完成后左右拖动图片对比前后，也可以下载结果。
+
+- **高级设置：** 步数（默认 16）、画面大小（默认约 1 百万像素，越大越清楚也越慢）、随机种子。
+- **速度：** 模型加载好以后每张约 11 秒；第一张要先读约 11GB 模型，实测连加载 26 秒。显存最多用到约 11.7GB。
+- **整张图都会重新生成。** 脸、背景这些没让改的地方肉眼一般看不出变化，但不保证逐像素不变。结果是约 1 百万像素的图，不是原图的分辨率。
+- **结果位置：** `outputs\edit_demo\<任务 id>\`，里面有上传的照片、`before.png`（缩放裁切成和结果一样大的原图）和 `result.png`。
+- **有内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝。
+- **工作流：** 节点和参数取自 ComfyUI 自带的模板“FLUX 3 Image Klein 蒸馏版：图像编辑”（`image_flux3_klein_distilled_image_edit`），代码在 `demos\edit.py`。模板里可选的提示词扩写模型没有用。
 
 ## 文生图 Demo
 
@@ -121,7 +172,7 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 
 用法：
 
-1. 双击 `run_t2i_demo.bat`，浏览器会自动打开 http://127.0.0.1:7861 。
+1. 打开 http://127.0.0.1:7860/t2i/ ，或者点页面顶部的“文生图”。
 2. 写画面描述（英文），或者点下面的示例。
 3. 选画幅（竖图、横图、方图），点 **生成**。
 
@@ -229,7 +280,7 @@ rem 生成一张虚构人物的测试图
   - `leg`：只识别出一条腿，模型为了和另一条光腿保持一致，还是画了短裙。
   - `skin`：会把脸也算进去。
 
-  要实现“变长”，得换一种方法生成身体部位的蒙版（比如用人体姿态估计），目前还没做。
+  换装流水线要实现“变长”，得换一种方法生成身体部位的蒙版（比如用人体姿态估计），目前还没做。指令编辑 Demo 不用蒙版，已经能做到，见上文“指令编辑 Demo”。
 - **边缘可能有残影。** 新衣服比旧衣服窄时，羽化过渡区里会隐约看到旧衣服的轮廓，比如上面几张图的左肩。可以试试调大 `--grow`，让旧衣服完全落在蒙版内部。
 - **`--target` 要具体。** `clothes` 往往只选中上衣，写 `t-shirt`、`jeans` 这类具体名称更准。拿不准时先用 `--mask-only` 看一眼蒙版。
 - **描述用英文。** SAM3 和 FLUX 的文本编码器都是用英文训练的。
@@ -249,13 +300,14 @@ rem 生成一张虚构人物的测试图
 
 | 路径 | 说明 |
 |---|---|
-| `clothes_swap.py` | 换装流水线：命令行入口 + 网页 Demo 共用的处理流程 |
-| `web_demo.py`、`web/index.html`、`run_web_demo.bat` | 换装网页 Demo（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
-| `t2i_demo.py`、`web/t2i.html`、`run_t2i_demo.bat` | 文生图网页 Demo，用 FLUX.1 一体化 checkpoint |
+| `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
+| `demo.py`、`run_demo.bat` | 网页 Demo 的入口：三个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
+| `demos/` | 三个 Demo 的代码：`edit.py` 指令编辑、`swap.py` 换装、`t2i.py` 文生图，`common.py` 是共用的任务队列和接口；页面在 `demos/web/` |
 | `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
 | `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |
+| `examples/flux3_klein/` | 指令编辑（FLUX 3 Image Klein）的对比图：格子衬衫、长袖、长裙 |
 | `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
 | `stop_comfyui.bat`、`stop_comfyui.py` | 关掉本项目在运行的 ComfyUI 和网页 Demo，包括后台没有窗口的。加 `--list` 只列出不关闭 |
 | `clean_cache.bat`、`clean_cache.py` | 清理缓存并重启：关服务、删临时文件，可选删生成的图片和上传的照片，再重新打开刚才开着的服务。加 `--list` 只看不动手，`--outputs` 不询问直接删图片，`--no-restart` 清理完不重新打开 |
@@ -283,7 +335,7 @@ git commit -m "Update ComfyUI"
 
 ## 注意事项
 
-- **许可：** FLUX.1 Fill [dev] 是非商用许可，学习和个人使用没问题，商用要另外取得授权。
+- **许可：** FLUX.1 Fill [dev] 是非商用许可，学习和个人使用没问题，商用要另外取得授权。FLUX 3 Image Klein 用的是 FLUX Kommunity License，下载前要在模型页同意，具体条款以模型页为准。
 - **照片授权：** 只处理你有权使用的照片。用别人的照片换装，要先得到对方同意。
 - **启动参数：** 不要加 `--lowvram` 之类号称能提速的启动参数，ComfyUI 官方说它们实际上会更慢。
 - **模型格式：** 模型优先选 fp8 版本，40 系显卡没有 fp4 硬件加速。官方不建议用 GGUF，推荐 ComfyUI 原生的量化格式。
