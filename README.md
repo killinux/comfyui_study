@@ -182,6 +182,60 @@ set MODELSCOPE_API_TOKEN=你的访问令牌
 - **工作流：** 节点和参数取自 ComfyUI 自带的模板“OneReward”（`image_flux.1_fill_dev_OneReward`），代码在 `demos\fill.py`。模板里可选的“去除物体”LoRA 没有接：它会把涂掉的东西当作不存在，涂在人身上的衣服上就等于脱衣。
 - **许可：** OneReward 是 CC BY-NC 4.0，只能非商用。
 
+## 视频换装 Demo（Wan2.1 VACE）
+
+上传一段人物视频，选要换的衣物、写新衣服的描述，视频里的这件衣服就换掉了，人、动作、背景和声音保持原样。思路和图片换装一样（先识别衣服，再只重画衣服的区域），每一步换成了视频版：
+
+1. **截取：** 从指定的秒数起截最多 5 秒，转成每秒 16 帧（Wan 训练用的帧率）、约 480p，原视频的声音一起截下来。
+2. **识别：** SAM3 按文字在每一帧里找到并跟踪这件衣服（`SAM3_VideoTrack`），得到逐帧的蒙版。
+3. **生成：** Wan2.1 VACE 按描述重画蒙版里的区域。它是视频模型，一次看到全部 81 帧，新衣服会跟着人动，前后帧一致。
+4. **贴回：** 按羽化后的蒙版贴回原视频，衣服以外的像素不变，再配上原来的声音。
+
+**先下载模型。** 文本编码器和 VAE 两个大小共用；SAM3 跟换装流水线共用，下过就不用再下。两个大小下一个就能用，页面上缺文件的那个会显示下载命令，下完刷新页面就行：
+
+```bat
+rem 共用：文本编码器（6.7GB）和 VAE（0.25GB）
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/vae/wan_2.1_vae.safetensors vae
+rem VACE 14B（效果好）：模型 34.7GB，加速 LoRA 0.3GB
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/diffusion_models/wan2.1_vace_14B_fp16.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py Kijai/WanVideo_comfy Wan21_CausVid_14B_T2V_lora_rank32.safetensors loras
+rem VACE 1.3B（小模型，快）：模型 4.3GB，加速 LoRA 0.1GB
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py Kijai/WanVideo_comfy Wan21_CausVid_bidirect2_T2V_1_3B_lora_rank32.safetensors loras
+```
+
+**用法：** 打开 http://127.0.0.1:7860/vswap/ ，或者点页面顶部的“视频换装”。
+
+1. 上传视频，设好从第几秒开始、截几秒（最长 5 秒）。可以先在播放器里拖到想要的位置，再点“用播放器当前位置”。
+2. 选模型、要换掉的衣物（英文，和换装 Demo 一样）、新衣服的描述（中英文都可以，也可以点示例）。
+3. 建议先点 **只看识别结果**（约 40 秒）：灰色部分就是要重画的区域，看它是不是正好盖住衣服。满意了再点 **开始换装**。
+4. 完成后可以切换四个视图：结果、左右对比、识别结果、截取的原视频；结果和对比视频都能下载。
+
+- **速度（RTX 4090 Laptop，5 秒 480p 视频）：** 只看识别约 40 秒；14B 约 4.5 分钟（含第一次加载模型，采样每步约 33 秒）；1.3B 约 2.5 分钟。14B 的衣服质感明显更真实。各个页面共用一块显卡，视频任务跑的时候，其他页面的任务要排队。
+- **描述写清楚：** 比如只写 “plaid flannel shirt”，14B 可能画成敞开的格子衬衫套在白 T 恤外面；想要整件就写 “buttoned-up …”。
+- **高级设置：** 随机种子、分辨率（14B 可选 720p，慢很多）、采样步数、识别阈值、蒙版外扩。
+- **规格：** 结果是每秒 16 帧、约 480p（宽高按原视频比例，取 16 的倍数），不是原视频的规格。
+- **局限：**
+  - 和图片换装一样，新衣服只能画在识别出的范围里，短袖换长袖这类“变长”的改动做不到。
+  - 一次最多 5 秒（VACE 一次生成 81 帧）。更长的视频要分段处理，目前没有做。
+  - 衣服被手、包长时间挡住，或者人转身、走出画面时，有的帧可能识别不到；页面会显示在多少帧里找到了衣服，没找到的帧里衣服不会被换。
+- **显存：** 识别完以后程序会让 ComfyUI 先把模型移出显存（主要是 SAM3），再开始生成。实测不这样做，VACE 采样会把 16GB 显存挤满，Windows 把放不下的部分挪到内存里，速度掉到几十分之一，看起来就像卡死。
+- **结果位置：** `outputs\vswap_demo\<任务 id>\`，里面有上传的视频、`clip.mp4`（截取并转换后的原视频）、`control.mp4`（识别结果）、`mask.mp4`（黑白蒙版）、`result.mp4` 和 `compare.mp4`。
+- **有内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝；描述成皮肤、“什么都不穿”也一样。
+- **工作流：** 节点和参数取自 ComfyUI 自带的模板“Wan2.1 VACE 局部重绘”（`video_wan_vace_inpainting`），代码在 `demos\vswap.py`。和模板的区别：用 SAM3 视频跟踪代替逐帧识别，蒙版区涂灰色（和 VACE 原始实现一致，模板涂的是黑色），结果按蒙版贴回原视频。
+- **许可：** Wan2.1 VACE 是 Apache-2.0。加速 LoRA 来自社区仓库 Kijai/WanVideo_comfy，仓库没有写许可。
+
+**其他能做视频换装的模型（ComfyUI v0.48 都有官方模板，这里还没试）：**
+
+| 模型 | 做法 | 大小 |
+|---|---|---|
+| Capybara v0.1（xgen-universe，MIT） | 指令式视频编辑：用一句话改视频，不用蒙版，所以不受“只能画在原来衣服范围里”的限制；底座是 HunyuanVideo 1.5 | 约 30GB（文本编码器用 fp8 版） |
+| SCAIL-2（智谱 Z.ai，MIT） | 整个人替换：参考图里的人按原视频的动作重新生成，背景保留。可以先用指令编辑页面把第一帧的衣服改好，再拿它当参考图 | int8 约 27GB |
+| Wan Animate 2（阿里） | 让参考图里的人照着驱动视频做动作 | int8 约 25GB |
+
+专门做视频试衣的研究模型（MagicTryOn、CatV2TON、ViViD 等）要另装它们自己的代码，ComfyUI 没有自带。
+
 ## 文生图 Demo
 
 除了换装，仓库里还有一个文生图的网页 Demo：写一句画面描述，生成一张图。它不接收照片，和换装流水线没有关系。
@@ -324,8 +378,8 @@ rem 生成一张虚构人物的测试图
 |---|---|
 | `app/` | 独立的换装程序，重画用的模型可以换（FLUX.1 Fill dev、OneReward、FLUX 3 Image Klein）。自带网页、命令行、模型清单和下载脚本，只用 Python 标准库，不引用这个目录以外的代码。说明见 [`app/README.md`](app/README.md) |
 | `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
-| `demo.py`、`run_demo.bat` | 网页 Demo 的入口：三个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
-| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
+| `demo.py`、`run_demo.bat` | 网页 Demo 的入口：几个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
+| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`vswap.py` 视频换装、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
 | `demos/template.py`、`demos/web/template.html` | 新建 Demo 的模板：照片 → ComfyUI 工作流 → 结果，不用模型就能跑（用的是自带的模糊节点）。复制改名后照着 `template.py` 开头的步骤改，再在 `demo.py` 里注册 |
 | `docs/new-demo.md` | 如何新建一个网页 Demo：整体结构、可以直接用的函数、从模板开始的每一步、调试方法和常见问题 |
 | `docs/add-model.md` | 如何给 `app/` 加新模型：只改 `models.json` 的情况、要改一个函数的情况、加一种新架构的六处改动，带实测过的例子 |

@@ -11,6 +11,7 @@
                    ├─ /edit/  demos/edit.py    指令编辑
                    ├─ /fill/  demos/fill.py    局部重绘
                    ├─ /swap/  demos/swap.py    换装
+                   ├─ /vswap/ demos/vswap.py   视频换装
                    ├─ /t2i/   demos/t2i.py     文生图
                    └─ /mydemo/ demos/mydemo.py 你新建的 Demo
                         └─ 共用 demos/common.py：显卡队列、任务、文件接口、内容检查

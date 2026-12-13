@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>视频换装 · Wan2.1 VACE</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 200px;
+          border: 2px dashed var(--line); border-radius: 10px; cursor: pointer; overflow: hidden; color: var(--muted);
+          text-align: center; padding: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .drop.compact { min-height: 0; padding: 8px; font-size: 13px; }
+  #preview { display: block; width: 100%; max-height: 300px; margin-top: 10px; border-radius: 8px; background: #000; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--muted); }
+  .row label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .row input[type=number] { width: 80px; }   /* 比下面通用的 input[type=number]（全宽）更具体，才不会被覆盖 */
+  .linkbtn { border: none; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  .chips button:disabled { opacity: .45; cursor: default; }
+  .models button { border-radius: 10px; text-align: left; flex: 1 1 150px; }
+  .models small { display: block; color: var(--muted); }
+  input[type=text], input[type=number], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+  #target { margin-top: 8px; }
+  #prompt + .chips { margin-top: 8px; }
+  textarea { resize: vertical; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid2 label { font-size: 13px; color: var(--muted); min-width: 0; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--accent); background: transparent; color: var(--accent); }
+  .actions .primary { background: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible,
+  .tabs a:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .hint { margin: 8px 0 0; font-size: 12.5px; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); white-space: pre-line; }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  .views { margin-bottom: 12px; }
+  #player { display: block; max-width: 100%; max-height: 70vh; border-radius: 8px; background: #000; }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
+  .meta p { margin: 0 0 6px; }
+  .meta .warn { color: var(--danger); }
+  .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .downloads a { padding: 6px 14px; border-radius: 8px; background: var(--accent); color: var(--accent-text);
+                 text-decoration: none; font-weight: 600; }
+  .downloads a.plain { background: var(--chip); color: var(--text); font-weight: 400; }
+  .history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .history h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
+  <a href="/fill/">局部重绘 · OneReward</a>
+  <a href="/swap/">换装 · FLUX.1 Fill</a>
+  <a href="/vswap/" aria-current="page">视频换装 · Wan VACE</a>
+  <a href="/t2i/">文生图 · FLUX.1</a>
+</nav>
+<header>
+  <h1>视频换装</h1>
+  <p>上传一段人物视频，选要换的衣物，写新衣服的描述。SAM3 在每一帧里跟踪这件衣服，Wan2.1 VACE 只重画衣服区域，人、动作和背景保持原样。一次处理最多 5 秒。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska,video/x-msvideo,.mp4,.mov,.m4v,.webm,.mkv,.avi" hidden>
+      <span id="dropHint">点击选择，或把视频拖到这里<br><small>mp4 / mov / webm 等；人物清楚、衣服不被长时间挡住的效果最好</small></span>
+    </label>
+    <!-- 播放器放在选择框外面：放在里面的话，点播放器会弹出选文件的窗口 -->
+    <video id="preview" controls muted playsinline hidden></video>
+    <div class="row" id="clipRow">
+      <label>从第 <input type="number" id="start" value="0" min="0" step="0.1"> 秒开始</label>
+      <label>截 <input type="number" id="seconds" value="5" min="1" max="5" step="0.5"> 秒</label>
+      <button type="button" class="linkbtn" id="useTime" hidden>用播放器当前位置</button>
+      <span id="duration"></span>
+    </div>
+
+    <span class="label">模型</span>
+    <div class="chips models" id="models"></div>
+    <p class="hint" id="modelHint" hidden></p>
+
+    <span class="label">要换掉的衣物</span>
+    <div class="chips" id="targets">
+      <button type="button" data-v="t-shirt" class="on">T 恤</button>
+      <button type="button" data-v="shirt">衬衫</button>
+      <button type="button" data-v="jacket">外套</button>
+      <button type="button" data-v="dress">连衣裙</button>
+      <button type="button" data-v="skirt">半身裙</button>
+      <button type="button" data-v="jeans">牛仔裤</button>
+      <button type="button" data-v="pants">裤子</button>
+      <button type="button" data-v="t-shirt, jeans">T 恤 + 牛仔裤</button>
+    </div>
+    <input type="text" id="target" value="t-shirt" spellcheck="false" aria-label="要换掉的衣物（英文）">
+    <p class="note">也可以直接填英文，多个用逗号分隔。新衣服只能画在识别出的衣服范围里，短袖换长袖这类“变长”的改动做不到。</p>
+
+    <label class="label" for="prompt">新衣服的描述（中英文都可以）</label>
+    <textarea id="prompt" rows="2" placeholder="a red and black plaid flannel shirt"></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="a buttoned-up short-sleeve red and black buffalo plaid flannel shirt">红黑格子衬衫</button>
+      <button type="button" data-v="a short-sleeve hawaiian shirt with a bold tropical floral print">夏威夷花衬衫</button>
+      <button type="button" data-v="a short-sleeve bright yellow t-shirt with a small black logo">黄色 T 恤</button>
+      <button type="button" data-v="a light blue denim jacket">牛仔夹克</button>
+      <button type="button" data-v="a black leather biker jacket">黑色皮夹克</button>
+      <button type="button" data-v="a navy blue and white striped sailor shirt">蓝白条纹衫</button>
+      <button type="button" data-v="a yellow summer dress with a small white floral print">碎花连衣裙</button>
+      <button type="button" data-v="slim beige chino trousers">卡其裤</button>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label>随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+        <label>分辨率<select id="resolution"><option value="480p">480p</option></select></label>
+        <label>采样步数<input type="number" id="steps" min="1" max="50"></label>
+        <label>识别阈值<input type="number" id="threshold" value="0.5" min="0.05" max="0.95" step="0.05"></label>
+        <label>蒙版外扩（像素）<input type="number" id="grow" value="12" min="0" max="64"></label>
+      </div>
+      <p class="note">视频会先转成每秒 16 帧（Wan 训练用的帧率）、约 480p 再处理，结果也是这个规格，配原来的声音。720p 只有 14B 能选，慢很多。</p>
+    </details>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="go">开始换装</button>
+      <button type="button" id="maskOnly">只看识别结果</button>
+    </div>
+    <p class="note">只处理你有权使用的视频。描述里要求裸露、脱衣、透视或内衣的请求会被拒绝。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">结果会显示在这里。建议先点“只看识别结果”，几十秒就能看到衣服找得准不准。</div>
+    <div id="shot" hidden>
+      <div class="chips views" id="views"></div>
+      <video id="player" controls loop playsinline></video>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="history" id="history" hidden>
+      <h2>这次打开页面后的结果</h2>
+      <div class="chips" id="historyList"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let file = null;
+let models = [];
+let model = null;
+const results = [];   // 这次打开页面后的结果，刷新就清空（文件还在 outputs\vswap_demo\ 里）
+const VIEWS = [       // [files 里的名字, 按钮文字]
+  ['result', '结果'], ['compare', '左右对比'], ['control', '识别结果（灰色部分会重画）'], ['clip', '截取的原视频'],
+];
+
+// ---------- 选视频 ----------
+function setFile(f) {
+  if (!f || !(f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name))) return;
+  file = f;
+  const v = $('preview');
+  if (v.src) URL.revokeObjectURL(v.src);
+  v.src = URL.createObjectURL(f);
+  v.hidden = false;
+  drop.classList.add('compact');
+  $('dropHint').textContent = `${f.name}（点这里换一个，或拖进来）`;
+  $('useTime').hidden = false;
+  $('duration').textContent = '';
+  v.onloadedmetadata = () => {
+    if (isFinite(v.duration)) $('duration').textContent = `视频共 ${v.duration.toFixed(1)} 秒`;
+  };
+}
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+$('useTime').addEventListener('click', () => { $('start').value = $('preview').currentTime.toFixed(1); });
+
+// ---------- 模型 ----------
+function chooseModel(m) {
+  model = m;
+  for (const b of $('models').children) b.classList.toggle('on', b.dataset.key === m.key);
+  $('resolution').replaceChildren(...m.resolutions.map((r) => Object.assign(document.createElement('option'),
+    { value: r, textContent: r === '720p' ? '720p（很慢）' : r })));
+  $('steps').value = m.steps;
+}
+async function loadModels() {
+  try {
+    const info = await (await fetch('api/models')).json();
+    models = info.models;
+    if (info.problem) showStatus(info.problem, 'error');
+  } catch {
+    return showStatus('读不到模型列表，请确认 Demo 还在运行', 'error');
+  }
+  $('models').replaceChildren(...models.map((m) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.dataset.key = m.key;
+    b.disabled = !m.ready;
+    b.append(m.label, Object.assign(document.createElement('small'), { textContent: m.ready ? m.eta : '缺模型文件' }));
+    b.addEventListener('click', () => chooseModel(m));
+    return b;
+  }));
+  const hints = models.filter((m) => !m.ready).map((m) => `${m.label}：${m.hint}`);
+  $('modelHint').textContent = hints.join('\n') + (hints.length ? '\n下载完刷新本页即可。' : '');
+  $('modelHint').hidden = !hints.length;
+  const ready = models.find((m) => m.ready);
+  if (ready) chooseModel(ready);
+}
+loadModels();
+
+// ---------- 衣物和描述 ----------
+function markTarget() {
+  for (const b of $('targets').children) b.classList.toggle('on', b.dataset.v === $('target').value.trim());
+}
+$('targets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) { $('target').value = b.dataset.v; markTarget(); }
+});
+$('target').addEventListener('input', markTarget);
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+
+// ---------- 提交和轮询 ----------
+function setBusy(busy) {
+  $('go').disabled = busy;
+  $('maskOnly').disabled = busy;
+}
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+async function start(maskOnly) {
+  if (!file) return showStatus('请先选择一段视频', 'error');
+  if (!model) return showStatus('没有可用的模型，请先按左边的提示下载', 'error');
+  const fd = new FormData();
+  for (const id of ['target', 'prompt', 'seed', 'resolution', 'steps', 'threshold', 'grow', 'start', 'seconds']) fd.append(id, $(id).value);
+  fd.append('model', model.key);
+  if (maskOnly) fd.append('mask_only', '1');
+  fd.append('video', file);   // 视频放最后：服务端先读完小字段，再边收边存视频
+  setBusy(true);
+  showStatus(`上传中…（${(file.size / 1048576).toFixed(0)} MB）`);
+  try {
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    poll(data.id);
+  } catch (err) {
+    setBusy(false);
+    showStatus(err.message, 'error');
+  }
+}
+$('form').addEventListener('submit', (e) => { e.preventDefault(); start(false); });
+$('maskOnly').addEventListener('click', () => start(true));
+
+function minutes(sec) {
+  return sec < 60 ? `${sec} 秒` : `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+}
+
+function poll(id) {
+  const tick = async () => {
+    let s;
+    try {
+      s = await (await fetch(`api/jobs/${id}`)).json();
+    } catch {
+      return setTimeout(tick, 3000);   // 服务一时没回应（比如正在加载模型），过一会儿再问
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务（各个页面共用一块显卡）`);
+    } else if (s.status === 'running') {
+      showStatus(`${s.stage}… 已用 ${minutes(s.elapsed)}`);
+    } else if (s.status === 'error') {
+      setBusy(false);
+      return showStatus(s.error, 'error');
+    } else if (s.status === 'done') {
+      setBusy(false);
+      results.unshift(s);
+      showStatus(s.mask_only ? `识别完成，用时 ${minutes(s.elapsed)}。灰色部分就是会被重画的区域，满意的话点“开始换装”`
+                             : `完成，用时 ${minutes(s.elapsed)}`, 'done');
+      return show(0);
+    }
+    setTimeout(tick, 2000);
+  };
+  tick();
+}
+
+// ---------- 显示结果 ----------
+function play(s, key) {
+  const v = $('player');
+  if (v.dataset.src !== s.files[key]) {
+    v.dataset.src = s.files[key];
+    v.src = s.files[key];
+    v.play().catch(() => {});   // 浏览器不让自动播放（有声音）时，点一下播放键就行
+  }
+  for (const b of $('views').children) b.classList.toggle('on', b.dataset.key === key);
+}
+
+function show(i) {
+  const s = results[i];
+  $('empty').hidden = true;
+  $('views').replaceChildren(...VIEWS.filter(([key]) => s.files[key]).map(([key, text]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+    b.dataset.key = key;
+    b.addEventListener('click', () => play(s, key));
+    return b;
+  }));
+  play(s, s.files.result ? 'result' : 'control');
+
+  const lines = [];
+  lines.push(`${s.model} · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 16 帧）· 从原视频第 ${s.start} 秒起`);
+  if (s.found != null) {
+    const p = `在 ${s.found}/${s.frames} 帧里找到“${escapeHtml(s.target)}”，平均占画面 ${(s.coverage * 100).toFixed(1)}%`;
+    lines.push(s.found < s.frames * 0.9 ? `<span class="warn">${p}：没找到的帧里衣服不会被换，可以调低识别阈值或换个说法</span>` : p);
+  }
+  if (!s.mask_only) lines.push(`描述：${escapeHtml(s.prompt)} · ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`);
+  const links = [];
+  if (s.files.result) links.push(`<a href="${s.files.result}" download="vswap_${s.seed}.mp4">下载结果</a>`);
+  if (s.files.compare) links.push(`<a class="plain" href="${s.files.compare}" download="vswap_${s.seed}_compare.mp4">下载对比视频</a>`);
+  $('meta').innerHTML = lines.map((t) => `<p>${t}</p>`).join('') + `<div class="downloads">${links.join('')}</div>`;
+  $('shot').hidden = false;
+
+  $('historyList').replaceChildren(...results.map((r, k) => {
+    const b = Object.assign(document.createElement('button'), {
+      type: 'button', className: k === i ? 'on' : '',
+      textContent: `${results.length - k}. ${r.mask_only ? '识别：' + r.target : (r.prompt.length > 16 ? r.prompt.slice(0, 16) + '…' : r.prompt)}` });
+    b.addEventListener('click', () => show(k));
+    return b;
+  }));
+  $('history').hidden = results.length < 2;
+}
+
+function escapeHtml(t) {
+  return t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+</script>
+</body>
+</html>
