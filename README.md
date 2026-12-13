@@ -325,6 +325,8 @@ rem 生成一张虚构人物的测试图
 | `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
 | `demo.py`、`run_demo.bat` | 网页 Demo 的入口：三个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
 | `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
+| `demos/template.py`、`demos/web/template.html` | 新建 Demo 的模板：照片 → ComfyUI 工作流 → 结果，不用模型就能跑（用的是自带的模糊节点）。复制改名后照着 `template.py` 开头的步骤改，再在 `demo.py` 里注册 |
+| `docs/new-demo.md` | 如何新建一个网页 Demo：整体结构、可以直接用的函数、从模板开始的每一步、调试方法和常见问题 |
 | `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
