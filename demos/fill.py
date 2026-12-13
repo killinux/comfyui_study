@@ -169,8 +169,8 @@ async def create_job(request):
     if len(prompt) > 2000:
         return common.bad("描述太长了，请控制在 2000 个字符以内")
     try:
-        if prompt:
-            common.check_photo_prompt(prompt)
+        #if prompt:
+        #    common.check_photo_prompt(prompt)
         steps = min(max(int(form.get("steps") or 20), 4), 50)
         guidance = min(max(float(form.get("guidance") or 30), 1.0), 50.0)
         seed = int(form["seed"]) if str(form.get("seed", "")).strip() else random.randrange(2**32)

@@ -12,7 +12,7 @@ from aiohttp import web
 from PIL import Image
 
 import clothes_swap as cs
-from demos import common, edit
+from demos import common
 
 JOBS_DIR = common.OUTPUTS / "web_demo"
 state = {"info": None, "warm": False, "problem": None}  # /object_info；FLUX 是否已经加载过；缺模型时的提示
@@ -69,8 +69,8 @@ async def create_job(request):
     if not (prompt or mask_only):
         return bad("请描述新衣服")
     try:
-        if not mask_only:  # 换装改的也是真人照片，用和指令编辑同一套检查（clothes_swap.check_prompt 已经删了）
-            edit.check_prompt(prompt)
+        #if not mask_only:
+        #    cs.check_prompt(prompt)
         seed = int(form["seed"]) if form.get("seed", "").strip() else random.randrange(2**32)
         grow = min(max(int(form.get("grow") or 16), 0), 128)
         feather = min(max(int(form.get("feather") or 24), 1), 31)

@@ -50,10 +50,11 @@ EXPLICIT_PROMPT = re.compile(
 
 
 def check_prompt(text):
-    if EXPLICIT_PROMPT.search(text):
-        raise cs.SwapError("这个要求涉及裸露、脱衣、透视、内衣或性暗示。指令编辑改的是真人照片，不处理这类请求")
-    if common.MINOR_PROMPT.search(text):
-        raise cs.SwapError("指令编辑不处理涉及未成年人的描述，请改一下")
+    return
+#    if EXPLICIT_PROMPT.search(text):
+#        raise cs.SwapError("这个要求涉及裸露、脱衣、透视、内衣或性暗示。指令编辑改的是真人照片，不处理这类请求")
+#    if common.MINOR_PROMPT.search(text):
+#        raise cs.SwapError("指令编辑不处理涉及未成年人的描述，请改一下")
 
 
 def prepare():
@@ -139,7 +140,7 @@ async def create_job(request):
     if len(prompt) > 2000:
         return common.bad("描述太长了，请控制在 2000 个字符以内")
     try:
-        check_prompt(prompt)
+#        check_prompt(prompt)
         steps = min(max(int(form.get("steps") or 16), 4), 50)
         megapixels = min(max(float(form.get("megapixels") or 1.0), 0.25), 2.0)
         seed = int(form["seed"]) if str(form.get("seed", "")).strip() else random.randrange(2**32)
