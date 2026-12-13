@@ -123,7 +123,7 @@
   <div class="eyebrow">comfyui_study</div>
   <h1>换装流水线原理</h1>
   <p class="lead">这个项目自己不做任何图像计算。它把“换装”写成一张节点图（一个 JSON），通过 HTTP 交给本机的 ComfyUI 执行，再把结果取回来。换装本身靠三件事接力：SAM3 找出衣服在哪，FLUX.1 Fill 只在那块区域按文字重画，最后按蒙版把重画的部分贴回原图。</p>
-  <p class="stamp">对应代码：<code>clothes_swap.py</code>、<code>web_demo.py</code>，ComfyUI v0.48.0。文中的行号以仓库里 2026-12-12 提交的代码为准。</p>
+  <p class="stamp">对应代码：<code>clothes_swap.py</code>、<code>web_demo.py</code>，ComfyUI v0.48.0。文中的行号以仓库里 2026-12-12 提交的代码为准。2026-12-13 起三个网页 Demo 合并到了 <code>demo.py</code>（<code>run_demo.bat</code>，地址不变）：文中的 <code>web_demo.py</code> 现在是 <code>demos/swap.py</code>，<code>web/index.html</code> 现在是 <code>demos/web/swap.html</code>，任务队列在 <code>demos/common.py</code>。</p>
   <nav class="toc" aria-label="目录">
     <a href="#arch">一、架构</a>
     <a href="#pipeline">二、流水线五步</a>

@@ -1,6 +1,6 @@
 """关掉本项目正在运行的 ComfyUI 和网页 Demo，包括在后台运行、没有窗口的。
 
-只处理用本项目 .venv 里的 Python 启动的 main.py / web_demo.py / t2i_demo.py / clothes_swap.py / flux_demo.py / api_demo.py，
+只处理用本项目 .venv 里的 Python 启动的 main.py / demo.py / clothes_swap.py / flux_demo.py / api_demo.py，
 连同它们的子进程一起结束，不影响其他程序。
 
 用法：双击 stop_comfyui.bat，或者
@@ -13,7 +13,8 @@ from pathlib import Path
 import psutil
 
 VENV_PYTHON = (Path(__file__).resolve().parent / ".venv" / "Scripts" / "python.exe").resolve()
-SCRIPTS = {"main.py", "web_demo.py", "t2i_demo.py", "clothes_swap.py", "flux_demo.py", "api_demo.py"}
+SCRIPTS = {"main.py", "demo.py", "clothes_swap.py", "flux_demo.py", "api_demo.py",
+           "web_demo.py", "t2i_demo.py"}  # 后两个是合并进 demo.py 之前的网页 Demo，留着以便关掉还在运行的旧进程
 
 
 def project_processes():

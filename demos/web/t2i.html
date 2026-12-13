@@ -20,7 +20,12 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
-  header { max-width: 1200px; margin: 0 auto; padding: 28px 20px 8px; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
   h1 { margin: 0 0 4px; font-size: 24px; }
   header p { margin: 0; color: var(--muted); }
   header a { color: var(--accent); }
@@ -75,9 +80,14 @@
 </style>
 </head>
 <body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
+  <a href="/swap/">换装 · FLUX.1 Fill</a>
+  <a href="/t2i/" aria-current="page">文生图 · FLUX.1</a>
+</nav>
 <header>
   <h1>文生图 Demo</h1>
-  <p>写一句画面描述，用 FLUX.1 模型在本机生成一张图。只做文生图，不接收照片。换装在另一个页面：<a href="http://127.0.0.1:7860/">换装 Demo</a>。</p>
+  <p>写一句画面描述，用 FLUX.1 模型在本机生成一张图。只做文生图，不接收照片。</p>
 </header>
 <main>
   <form class="card" id="form">
@@ -112,7 +122,7 @@
     <div class="actions">
       <button type="submit" id="go">生成</button>
     </div>
-    <p class="note">请只生成虚构的人物。涉及未成年人的描述会被拒绝。显卡一次只跑一个任务，和换装 Demo 轮流用时，每次切换后的第一张图要重新加载模型。</p>
+    <p class="note">请只生成虚构的人物。涉及未成年人的描述会被拒绝。显卡一次只跑一个任务，和其他 Demo 轮流用时，每次切换后的第一张图要重新加载模型。</p>
   </form>
 
   <section class="card" id="result">
@@ -149,10 +159,10 @@ $('sizes').addEventListener('click', (e) => {
 
 async function loadModels() {
   try {
-    const data = await (await fetch('/api/models')).json();
+    const data = await (await fetch('api/models')).json();
     $('ckpt').replaceChildren(...data.checkpoints.map((name) => new Option(name.replace(/\.safetensors$/i, ''), name)));
   } catch {
-    showStatus('读不到模型列表，确认一下文生图 Demo 的窗口还开着', 'error');
+    showStatus('读不到模型列表，确认一下 Demo 的窗口还开着', 'error');
   }
 }
 loadModels();
@@ -172,7 +182,7 @@ $('form').addEventListener('submit', async (e) => {
   $('go').disabled = true;
   showStatus('提交中…');
   try {
-    const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.statusText);
     poll(data.id);
@@ -186,7 +196,7 @@ function poll(id) {
   const tick = async () => {
     let s;
     try {
-      s = await (await fetch(`/api/jobs/${id}`)).json();
+      s = await (await fetch(`api/jobs/${id}`)).json();
     } catch {
       return setTimeout(tick, 3000);
     }
@@ -194,7 +204,7 @@ function poll(id) {
       showStatus(`排队中，前面还有 ${s.ahead} 个任务`);
     } else if (s.status === 'running') {
       let text = `生成中… 已用 ${s.elapsed} 秒`;
-      if (s.elapsed > 40) text += '（第一次生成，或者刚用过换装 Demo 时，要先加载约 22GB 的模型）';
+      if (s.elapsed > 40) text += '（第一次生成，或者刚用过其他 Demo 时，要先加载约 22GB 的模型）';
       showStatus(text);
     } else if (s.status === 'error') {
       $('go').disabled = false;

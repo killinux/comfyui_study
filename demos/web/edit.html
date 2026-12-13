@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>指令编辑 Demo</title>
+<link rel="icon" href="data:,">
+<style>
+  /* 颜色和版式沿用换装 Demo（swap.html）的那一套 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 380px minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .drop { display: flex; align-items: center; justify-content: center; min-height: 220px; border: 2px dashed var(--line);
+          border-radius: 10px; cursor: pointer; overflow: hidden; color: var(--muted); text-align: center; padding: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .drop img { max-width: 100%; max-height: 340px; border-radius: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  input[type=number], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+  textarea { resize: vertical; }
+  #presets { margin-top: 8px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid2 label { font-size: 13px; color: var(--muted); min-width: 0; }
+  .grid2 .wide { grid-column: 1 / -1; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible, .tabs a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { margin: 14px 0 0; font-size: 12.5px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); white-space: pre-line; }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  .shot { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .viewer { position: relative; display: inline-block; max-width: 100%; user-select: none; line-height: 0; }
+  .viewer img { display: block; max-width: 100%; max-height: 72vh; border-radius: 8px; }
+  #after { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 0 0 50%); }
+  .divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff;
+             box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+  #slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .tag { position: absolute; top: 10px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 1.6;
+         background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
+  .meta { font-size: 13px; color: var(--muted); flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .meta p { margin: 0 0 8px; }
+  .meta .prompt { color: var(--text); }
+  .meta a { display: inline-block; margin-top: 4px; padding: 6px 14px; border-radius: 8px; background: var(--accent);
+            color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  .history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .history h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; line-height: 0; }
+  .thumbs button.on { border-color: var(--accent); }
+  .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/" aria-current="page">指令编辑 · FLUX 3 Klein</a>
+  <a href="/swap/">换装 · FLUX.1 Fill</a>
+  <a href="/t2i/">文生图 · FLUX.1</a>
+</nav>
+<header>
+  <h1>指令编辑 Demo</h1>
+  <p>上传一张照片，用一句话说要改什么。FLUX 3 Image Klein 按这句话重新生成整张图：不用圈出范围，衣服能改长、改款式，背景和画风也能改。全部在本机运行。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+      <img id="preview" alt="上传的照片" hidden>
+      <span id="dropHint">点击选择，或把照片拖到这里<br><small>会先缩到约 100 万像素再编辑</small></span>
+    </label>
+
+    <label class="label" for="prompt">要怎么改（中文、英文都可以）</label>
+    <textarea id="prompt" rows="5" placeholder="把白色 T 恤换成红黑格子的短袖衬衫，脸、姿势和背景保持不变"></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="Replace the t-shirt with a short-sleeved red and black plaid flannel shirt. Keep the face, hair, pose, accessories and background unchanged.">红黑格子衬衫</button>
+      <button type="button" data-v="Replace the top with a long-sleeved navy blue button-up shirt, sleeves reaching down to the wrists. Keep the face, hair, pose, accessories and background unchanged.">短袖改长袖</button>
+      <button type="button" data-v="Replace the skirt with an ankle-length flowing black pleated maxi skirt. Keep the top, shoes, pose and background unchanged.">短裙改长裙</button>
+      <button type="button" data-v="Dress the person in a charcoal grey tailored two-piece suit with a white dress shirt. Keep the face, hair, pose and background unchanged.">换成西装</button>
+      <button type="button" data-v="Add a camel wool overcoat and a knitted burgundy scarf over the current outfit. Keep the face, pose and background unchanged.">加冬季外套</button>
+      <button type="button" data-v="Change the background to a sunny beach with blue sea and sky, and match the lighting on the person. Keep the person exactly as they are.">背景换成海边</button>
+      <button type="button" data-v="Convert the entire image into a soft watercolor painting, keeping the composition and the person's pose.">变成水彩画</button>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label>步数（4–50）<input type="number" id="steps" value="16" min="4" max="50"></label>
+        <label>画面大小（百万像素）<input type="number" id="megapixels" value="1" min="0.25" max="2" step="0.25"></label>
+        <label class="wide">随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+      </div>
+      <p class="note">官方模板用 16 步、约 1 百万像素。画面越大越清楚，也越慢、越占显存。</p>
+    </details>
+
+    <div class="actions">
+      <button type="submit" id="go">开始编辑</button>
+    </div>
+    <p class="note">只处理你有权使用的照片。整张图会重新生成，脸和背景也可能有细微变化。要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">结果会显示在这里</div>
+
+    <div class="shot" id="shot" hidden>
+      <div class="viewer">
+        <img id="before" alt="原图">
+        <img id="after" alt="编辑结果">
+        <div class="divider" id="divider"></div>
+        <span class="tag" style="left:10px">原图</span>
+        <span class="tag" style="right:10px">编辑后</span>
+        <input type="range" id="slider" min="0" max="100" value="50" aria-label="左右拖动对比原图和编辑结果">
+      </div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <div class="history" id="history" hidden>
+      <h2>这次打开页面后编辑的图</h2>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let file = null;
+const results = [];   // 这次打开页面后的结果，刷新页面就清空（文件还在 outputs\edit_demo\ 里）
+
+function setFile(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  file = f;
+  $('preview').src = URL.createObjectURL(f);
+  $('preview').hidden = false;
+  $('dropHint').hidden = true;
+}
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+
+$('slider').addEventListener('input', (e) => {
+  $('after').style.clipPath = `inset(0 0 0 ${e.target.value}%)`;
+  $('divider').style.left = `${e.target.value}%`;
+});
+
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!file) return showStatus('请先选择一张照片', 'error');
+  const fd = new FormData();
+  fd.append('image', file);
+  for (const id of ['prompt', 'steps', 'megapixels', 'seed']) fd.append(id, $(id).value);
+  $('go').disabled = true;
+  showStatus('上传中…');
+  try {
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    poll(data.id);
+  } catch (err) {
+    $('go').disabled = false;
+    showStatus(err.message, 'error');
+  }
+});
+
+function poll(id) {
+  const tick = async () => {
+    let s;
+    try {
+      s = await (await fetch(`api/jobs/${id}`)).json();
+    } catch {
+      return setTimeout(tick, 3000);
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务`);
+    } else if (s.status === 'running') {
+      let text = `${s.stage}… 已用 ${s.elapsed} 秒`;
+      if (!s.warm && s.elapsed > 15) text += '（第一次运行，或者刚用过其他 Demo 时，要先把约 11GB 模型读进来）';
+      showStatus(text);
+    } else if (s.status === 'error') {
+      $('go').disabled = false;
+      return showStatus(s.error, 'error');
+    } else if (s.status === 'done') {
+      $('go').disabled = false;
+      results.unshift(s);
+      showStatus(`完成，用时 ${s.elapsed} 秒。左右拖动图片对比编辑前后`, 'done');
+      return show(0);
+    }
+    setTimeout(tick, 1500);
+  };
+  tick();
+}
+
+function show(i) {
+  const s = results[i];
+  $('empty').hidden = true;
+  $('before').src = s.files.before;
+  $('after').src = s.files.result;
+  $('slider').value = 50;
+  $('slider').dispatchEvent(new Event('input'));
+  const prompt = Object.assign(document.createElement('p'), { className: 'prompt', textContent: s.prompt });
+  const info = Object.assign(document.createElement('p'), { textContent: `${s.size} · ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${s.elapsed} 秒` });
+  const link = Object.assign(document.createElement('a'), { href: s.files.result, download: `edit_${s.seed}.png`, textContent: '下载结果' });
+  $('meta').replaceChildren(prompt, info, link);
+  $('shot').hidden = false;
+
+  $('thumbs').replaceChildren(...results.map((r, k) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = k === i ? 'on' : '';
+    b.title = r.prompt;
+    b.setAttribute('aria-label', `查看第 ${results.length - k} 张：${r.prompt}`);
+    b.append(Object.assign(document.createElement('img'), { src: r.files.result, alt: '' }));
+    b.addEventListener('click', () => show(k));
+    return b;
+  }));
+  $('history').hidden = results.length < 2;
+}
+</script>
+</body>
+</html>

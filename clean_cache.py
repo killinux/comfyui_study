@@ -34,6 +34,7 @@ def temp_files():
 def output_files():
     """生成的图片和上传的照片。命令行 --out 指定的结果目录和 outputs/capability 不在其中。"""
     return [*(ROOT / "outputs" / "web_demo").glob("*"),                       # 换装 Demo 每个任务的照片和结果
+            *(ROOT / "outputs" / "edit_demo").glob("*"),                      # 指令编辑 Demo 每个任务的照片和结果
             *(ROOT / "outputs" / "t2i_demo").glob("*"),                       # 文生图 Demo 每个任务的结果
             *(p for p in (COMFY / "output").glob("*") if p.name not in KEEP),  # ComfyUI 存的图片
             *(COMFY / "input").glob("cs_*")]                                   # 脚本上传给 ComfyUI 的照片
@@ -89,10 +90,9 @@ def restart_plan(names):
     # 只有 run_comfyui.bat 开的 ComfyUI 带 --enable-manager；网页 Demo 和命令行自己启动的 ComfyUI 不用单独重开
     if any("main.py" in a and "--enable-manager" in a for a in args):
         plan.append("run_comfyui.bat")
-    if any("web_demo.py" in a for a in args):
-        plan.append("run_web_demo.bat")
-    if any("t2i_demo.py" in a for a in args):
-        plan.append("run_t2i_demo.bat")
+    # 三个网页 Demo 都在 demo.py 里；web_demo.py / t2i_demo.py 是合并之前的旧进程，重开时也换成新的
+    if any({"demo.py", "web_demo.py", "t2i_demo.py"} & set(a) for a in args):
+        plan.append("run_demo.bat")
     return plan
 
 
@@ -162,7 +162,7 @@ def main():
         if started:
             print("清理完了，服务已经用最新的代码重新打开。")
         else:
-            print("清理完了。下次双击 run_web_demo.bat 或 run_comfyui.bat 启动，用的就是最新的代码。")
+            print("清理完了。下次双击 run_demo.bat 或 run_comfyui.bat 启动，用的就是最新的代码。")
 
 
 if __name__ == "__main__":

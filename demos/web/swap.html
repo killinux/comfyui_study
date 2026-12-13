@@ -18,7 +18,12 @@
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
-  header { max-width: 1200px; margin: 0 auto; padding: 28px 20px 8px; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
   h1 { margin: 0 0 4px; font-size: 24px; }
   header p { margin: 0; color: var(--muted); }
   main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
@@ -75,6 +80,11 @@
 </style>
 </head>
 <body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
+  <a href="/swap/" aria-current="page">换装 · FLUX.1 Fill</a>
+  <a href="/t2i/">文生图 · FLUX.1</a>
+</nav>
 <header>
   <h1>换装 Demo</h1>
   <p>上传一张人物照片，选要换的衣物，写一句新衣服的描述。流程：SAM3 识别衣物 → 蒙版外扩 + 羽化 → FLUX.1 Fill 局部重绘 → 细节修复，全部在本机运行。</p>
@@ -99,7 +109,7 @@
       <button type="button" data-v="t-shirt, jeans">T 恤 + 牛仔裤</button>
     </div>
     <input type="text" id="target" value="t-shirt" spellcheck="false" aria-label="要换掉的衣物（英文）">
-    <p class="note">也可以直接填英文，多个用逗号分隔，一次换几件。新衣服只能画在识别出的衣服范围里，短袖换长袖、短裙换长裙这类“变长”的改动目前做不到。</p>
+    <p class="note">也可以直接填英文，多个用逗号分隔，一次换几件。新衣服只能画在识别出的衣服范围里，短袖换长袖、短裙换长裙这类“变长”的改动这里做不到，可以去“指令编辑”页面试。</p>
 
     <label class="label" for="prompt">新衣服的描述（英文）</label>
     <textarea id="prompt" rows="2" placeholder="a red and black plaid flannel shirt"></textarea>
@@ -214,7 +224,7 @@ async function start(maskOnly) {
   $('extras').hidden = true;
   showStatus('上传中…');
   try {
-    const r = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.statusText);
     poll(data.id);
@@ -230,7 +240,7 @@ function poll(id) {
   const tick = async () => {
     let s;
     try {
-      s = await (await fetch(`/api/jobs/${id}`)).json();
+      s = await (await fetch(`api/jobs/${id}`)).json();
     } catch {
       return setTimeout(tick, 3000);
     }
