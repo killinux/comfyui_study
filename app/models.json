@@ -1,0 +1,103 @@
+{
+  "default": "onereward",
+  "detector": "sam3.1_multiplex_fp16.safetensors",
+  "models": [
+    {
+      "id": "fill-dev",
+      "name": "FLUX.1 Fill dev",
+      "kind": "fill",
+      "about": "官方的局部重绘模型。23.8GB，放不进 16GB 显存，是三个里最慢的。",
+      "unet": "flux1-fill-dev.safetensors",
+      "weight_dtype": "default",
+      "text_encoders": ["clip_l.safetensors", "t5xxl_fp16.safetensors"],
+      "clip_type": "flux",
+      "vae": "ae.safetensors",
+      "sampler": "euler",
+      "scheduler": "normal",
+      "steps": 20,
+      "guidance": 30,
+      "refine": 0.35
+    },
+    {
+      "id": "onereward",
+      "name": "OneReward",
+      "kind": "fill",
+      "about": "字节跳动在 FLUX.1 Fill dev 上用人类偏好微调的版本，fp8，11.9GB，加载比原版快。CC BY-NC 4.0，只能非商用。",
+      "unet": "flux.1-fill-dev-OneReward-transformer_fp8.safetensors",
+      "weight_dtype": "default",
+      "text_encoders": ["clip_l.safetensors", "t5xxl_fp16.safetensors"],
+      "clip_type": "flux",
+      "vae": "ae.safetensors",
+      "sampler": "euler",
+      "scheduler": "normal",
+      "steps": 20,
+      "guidance": 30,
+      "refine": 0.35
+    },
+    {
+      "id": "klein",
+      "name": "FLUX 3 Image Klein",
+      "kind": "edit",
+      "about": "指令编辑模型，5.8GB。不受原衣服轮廓限制，能把短袖改成长袖、短裙改成长裙，速度也最快。",
+      "unet": "flux3-image-klein-int8-convrot.safetensors",
+      "weight_dtype": "default",
+      "text_encoders": ["qwen3vl_4b_int8_convrot.safetensors"],
+      "clip_type": "flux3",
+      "vae": "flux2-vae.safetensors",
+      "sampler": "euler",
+      "scheduler": "simple",
+      "steps": 16,
+      "guidance": 0
+    }
+  ],
+  "files": {
+    "sam3.1_multiplex_fp16.safetensors": {
+      "repo": "Comfy-Org/sam3.1",
+      "path": "checkpoints/sam3.1_multiplex_fp16.safetensors",
+      "size": "1.7GB"
+    },
+    "flux1-fill-dev.safetensors": {
+      "repo": "Comfy-Org/flux1-dev",
+      "path": "split_files/diffusion_models/flux1-fill-dev.safetensors",
+      "size": "23.8GB"
+    },
+    "flux.1-fill-dev-OneReward-transformer_fp8.safetensors": {
+      "repo": "Comfy-Org/OneReward_repackaged",
+      "path": "split_files/diffusion_models/flux.1-fill-dev-OneReward-transformer_fp8.safetensors",
+      "size": "11.9GB"
+    },
+    "clip_l.safetensors": {
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "clip_l.safetensors",
+      "size": "0.25GB"
+    },
+    "t5xxl_fp16.safetensors": {
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp16.safetensors",
+      "size": "9.8GB"
+    },
+    "ae.safetensors": {
+      "repo": "Comfy-Org/Lumina_Image_2.0_Repackaged",
+      "path": "split_files/vae/ae.safetensors",
+      "size": "0.34GB"
+    },
+    "flux3-image-klein-int8-convrot.safetensors": {
+      "repo": "black-forest-labs/flux-3-image-klein-comfy",
+      "path": "diffusion_models/flux3-image-klein-int8-convrot.safetensors",
+      "size": "5.8GB",
+      "gated": true
+    },
+    "qwen3vl_4b_int8_convrot.safetensors": {
+      "repo": "black-forest-labs/flux-3-image-klein-comfy",
+      "path": "text_encoders/qwen3vl_4b_int8_convrot.safetensors",
+      "size": "4.9GB",
+      "gated": true
+    },
+    "flux2-vae.safetensors": {
+      "repo": "black-forest-labs/flux-3-image-klein-comfy",
+      "path": "vae/flux2-vae.safetensors",
+      "size": "0.34GB",
+      "gated": true
+    }
+  }
+}
