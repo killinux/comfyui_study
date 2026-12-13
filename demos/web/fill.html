@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>局部重绘 Demo</title>
+<link rel="icon" href="data:,">
+<style>
+  /* 颜色和版式沿用换装 Demo（swap.html）的那一套 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+    --check-a: #e9ebef; --check-b: #f7f8fa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+      --check-a: #23262d; --check-b: #2c3038;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .drop { display: flex; align-items: center; justify-content: center; min-height: 220px; margin-top: 14px;
+          border: 2px dashed var(--line); border-radius: 10px; cursor: pointer; color: var(--muted); text-align: center; padding: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button, .tools button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chips button.on, .tools button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  .editor { margin-top: 14px; }
+  .frame { display: flex; justify-content: center; border-radius: 8px; }
+  .frame.padded { background: repeating-conic-gradient(var(--check-a) 0 25%, var(--check-b) 0 50%) 0 0 / 16px 16px;
+                  outline: 1px dashed var(--muted); }
+  .stage { position: relative; line-height: 0; max-width: 100%; }
+  .stage img { display: block; max-width: 100%; max-height: 52vh; user-select: none; -webkit-user-drag: none; }
+  #mask { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .5; cursor: crosshair; touch-action: none; }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .tools input[type=range] { width: 110px; vertical-align: middle; }
+  input[type=number], textarea { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+  textarea { resize: vertical; }
+  #presets { margin-top: 8px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2, .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid4 { grid-template-columns: repeat(4, 1fr); }
+  .grid2 label, .grid4 label { font-size: 13px; color: var(--muted); min-width: 0; }
+  .grid2 .wide { grid-column: 1 / -1; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, summary:focus-visible, .tabs a:focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); white-space: pre-line; }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  .shot { display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; }
+  .viewer { position: relative; display: inline-block; max-width: 100%; user-select: none; line-height: 0; }
+  .viewer img { display: block; max-width: 100%; max-height: 72vh; border-radius: 8px; }
+  #after { position: absolute; inset: 0; width: 100%; height: 100%; clip-path: inset(0 0 0 50%); }
+  .divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; background: #fff;
+             box-shadow: 0 0 0 1px rgba(0,0,0,.35); pointer-events: none; }
+  #slider { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+  .tag { position: absolute; top: 10px; padding: 2px 8px; border-radius: 6px; font-size: 12px; line-height: 1.6;
+         background: rgba(0,0,0,.55); color: #fff; pointer-events: none; }
+  .origbox { position: absolute; border: 2px dashed #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.45); pointer-events: none; }
+  .meta { font-size: 13px; color: var(--muted); flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+  .meta p { margin: 0 0 8px; }
+  .meta .prompt { color: var(--text); }
+  .meta a { display: inline-block; margin-top: 4px; padding: 6px 14px; border-radius: 8px; background: var(--accent);
+            color: var(--accent-text); text-decoration: none; font-weight: 600; }
+  .history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .history h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .thumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .thumbs button { padding: 0; border: 2px solid transparent; border-radius: 8px; background: none; cursor: pointer; line-height: 0; }
+  .thumbs button.on { border-color: var(--accent); }
+  .thumbs img { width: 72px; height: 72px; object-fit: cover; border-radius: 6px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
+  <a href="/fill/" aria-current="page">局部重绘 · OneReward</a>
+  <a href="/swap/">换装 · FLUX.1 Fill</a>
+  <a href="/t2i/">文生图 · FLUX.1</a>
+</nav>
+<header>
+  <h1>局部重绘 Demo</h1>
+  <p>上传一张照片，涂出要改的区域、写一句要画成什么；或者往四周扩图。模型是 OneReward（字节跳动在 FLUX.1 Fill dev 上用人类偏好微调的版本），只重画涂到的地方，其他像素保持原样。全部在本机运行。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <div class="chips" id="modes" role="group" aria-label="模式">
+      <button type="button" data-v="inpaint" class="on">局部重绘</button>
+      <button type="button" data-v="outpaint">扩图</button>
+    </div>
+
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+      <span>点击选择，或把照片拖到这里<br><small>会先缩到约 100 万像素再生成</small></span>
+    </label>
+
+    <div class="editor" id="editor" hidden>
+      <div class="frame" id="frame">
+        <div class="stage">
+          <img id="photo" alt="上传的照片" draggable="false">
+          <canvas id="mask" aria-label="在照片上涂出要重绘的区域"></canvas>
+        </div>
+      </div>
+      <div class="tools" id="brushTools">
+        <label>画笔 <input type="range" id="brush" min="5" max="150" value="40" aria-label="画笔大小"></label>
+        <button type="button" id="eraser" aria-pressed="false">橡皮擦</button>
+        <button type="button" id="clearMask">清空</button>
+        <button type="button" id="changePhoto">换照片</button>
+      </div>
+      <div id="padTools" hidden>
+        <div class="chips" id="padPresets" style="margin-top:10px">
+          <button type="button" data-v="128,128,128,128">四周各扩 128</button>
+          <button type="button" data-v="256,0,256,0">左右各扩 256</button>
+          <button type="button" data-v="0,256,0,256">上下各扩 256</button>
+          <button type="button" id="changePhoto2">换照片</button>
+        </div>
+        <div class="grid4">
+          <label>左<input type="number" id="left" value="128" min="0" max="768" step="8"></label>
+          <label>上<input type="number" id="top" value="128" min="0" max="768" step="8"></label>
+          <label>右<input type="number" id="right" value="128" min="0" max="768" step="8"></label>
+          <label>下<input type="number" id="bottom" value="128" min="0" max="768" step="8"></label>
+        </div>
+        <p class="note">单位是像素，按缩到约 100 万像素后的照片算，每边最多 768。棋盘格就是要补画的部分。</p>
+      </div>
+    </div>
+
+    <label class="label" for="prompt" id="promptLabel">涂出的区域画成什么（中英文都可以）</label>
+    <textarea id="prompt" rows="4" placeholder="a red and black plaid flannel shirt"></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="a red and black plaid flannel shirt">红黑格子衬衫</button>
+      <button type="button" data-v="a light blue denim jacket">牛仔夹克</button>
+      <button type="button" data-v="a pair of black sunglasses">墨镜</button>
+      <button type="button" data-v="a woven straw sun hat">草帽</button>
+      <button type="button" data-v="a small wooden sign with the word OPEN painted in white letters">写字的木牌</button>
+      <button type="button" data-v="a potted green plant">盆栽</button>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label>步数（4–50）<input type="number" id="steps" value="20" min="4" max="50"></label>
+        <label>引导强度（1–50）<input type="number" id="guidance" value="30" min="1" max="50" step="1"></label>
+        <label class="wide">随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+      </div>
+      <p class="note">官方模板用 20 步、引导强度 30。</p>
+    </details>
+
+    <div class="actions">
+      <button type="submit" id="go">开始重绘</button>
+    </div>
+    <p class="note">只处理你有权使用的照片。要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">结果会显示在这里</div>
+
+    <div class="shot" id="shot" hidden>
+      <div class="viewer">
+        <img id="before" alt="原图">
+        <img id="after" alt="重绘结果">
+        <div class="divider" id="divider"></div>
+        <span class="tag" id="tagBefore" style="left:10px">原图</span>
+        <span class="tag" id="tagAfter" style="right:10px">重绘后</span>
+        <input type="range" id="slider" min="0" max="100" value="50" aria-label="左右拖动对比原图和重绘结果">
+        <div class="origbox" id="origbox" hidden></div>
+      </div>
+      <div class="meta" id="meta"></div>
+    </div>
+
+    <div class="history" id="history" hidden>
+      <h2>这次打开页面后生成的图</h2>
+      <div class="thumbs" id="thumbs"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const photo = $('photo'), canvas = $('mask'), ctx = canvas.getContext('2d', { willReadFrequently: true });
+let file = null, mode = 'inpaint', erasing = false;
+const results = [];   // 这次打开页面后的结果，刷新页面就清空（文件还在 outputs\fill_demo\ 里）
+
+// ---------- 照片 ----------
+function setFile(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  file = f;
+  photo.src = URL.createObjectURL(f);
+}
+photo.addEventListener('load', () => {
+  canvas.width = photo.naturalWidth;   // 画布用照片的原始尺寸，涂抹区域和照片逐像素对应
+  canvas.height = photo.naturalHeight;
+  $('drop').hidden = true;
+  $('editor').hidden = false;
+  updatePadPreview();
+});
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+for (const id of ['changePhoto', 'changePhoto2']) $(id).addEventListener('click', () => { $('file').value = ''; $('file').click(); });
+
+// ---------- 画笔 ----------
+let drawing = false, last = null;
+function pos(e) {
+  const r = canvas.getBoundingClientRect();
+  const k = canvas.width / r.width;   // 屏幕上 1 像素 = 照片上 k 像素
+  return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k, k };
+}
+function stroke(a, b) {
+  ctx.globalCompositeOperation = erasing ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = '#ff2d2d';
+  ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.lineWidth = $('brush').value * a.k;   // 画笔大小按屏幕像素算，照片多大都一样顺手
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x + 0.01, b.y);
+  ctx.stroke();
+}
+canvas.addEventListener('pointerdown', (e) => {
+  drawing = true;
+  canvas.setPointerCapture(e.pointerId);
+  last = pos(e);
+  stroke(last, last);
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drawing) return;
+  const p = pos(e);
+  stroke(last, p);
+  last = p;
+});
+for (const ev of ['pointerup', 'pointercancel']) canvas.addEventListener(ev, () => { drawing = false; });
+$('eraser').addEventListener('click', () => {
+  erasing = !erasing;
+  $('eraser').setAttribute('aria-pressed', String(erasing));
+});
+$('clearMask').addEventListener('click', () => ctx.clearRect(0, 0, canvas.width, canvas.height));
+
+function maskBlob() {
+  // 涂过的地方变白、其余是黑，和照片一样大
+  const { width: w, height: h } = canvas;
+  const src = ctx.getImageData(0, 0, w, h).data;
+  const out = new ImageData(w, h);
+  let painted = 0;
+  for (let i = 0; i < src.length; i += 4) {
+    const v = src[i + 3] > 0 ? 255 : 0;
+    out.data[i] = out.data[i + 1] = out.data[i + 2] = v;
+    out.data[i + 3] = 255;
+    if (v) painted++;
+  }
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  off.getContext('2d').putImageData(out, 0, 0);
+  return new Promise((resolve) => off.toBlob((blob) => resolve({ blob, painted }), 'image/png'));
+}
+
+// ---------- 模式和扩图预览 ----------
+function setMode(m) {
+  mode = m;
+  for (const b of $('modes').children) b.classList.toggle('on', b.dataset.v === m);
+  const inpaint = m === 'inpaint';
+  $('brushTools').hidden = !inpaint;
+  $('padTools').hidden = inpaint;
+  canvas.hidden = !inpaint;
+  $('presets').hidden = !inpaint;
+  $('promptLabel').textContent = inpaint ? '涂出的区域画成什么（中英文都可以）' : '整张图是什么样的（可以不写）';
+  $('prompt').placeholder = inpaint ? 'a red and black plaid flannel shirt' : 'a quiet city street at dusk';
+  $('go').textContent = inpaint ? '开始重绘' : '开始扩图';
+  updatePadPreview();
+}
+$('modes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) setMode(b.dataset.v);
+});
+function updatePadPreview() {
+  const frame = $('frame');
+  if (mode !== 'outpaint' || !photo.naturalWidth) {
+    frame.style.padding = '0';
+    frame.classList.remove('padded');
+    return;
+  }
+  frame.classList.add('padded');
+  // 和服务器一样先算出缩到约 100 万像素后的宽度，再换算成屏幕上的像素
+  const s = Math.sqrt(1024 * 1024 / (photo.naturalWidth * photo.naturalHeight));
+  const workWidth = Math.max(16, Math.round(photo.naturalWidth * s / 16) * 16);
+  const px = (id) => `${Math.min(Math.max(Number($(id).value) || 0, 0), 768) * photo.clientWidth / workWidth}px`;
+  for (let i = 0; i < 2; i++) {   // 加了内边距照片会缩小，再算一遍让比例对上
+    frame.style.padding = `${px('top')} ${px('right')} ${px('bottom')} ${px('left')}`;
+  }
+}
+for (const id of ['left', 'top', 'right', 'bottom']) $(id).addEventListener('input', updatePadPreview);
+$('padPresets').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-v]');
+  if (!b) return;
+  const [l, t, r, bt] = b.dataset.v.split(',');
+  Object.entries({ left: l, top: t, right: r, bottom: bt }).forEach(([id, v]) => { $(id).value = v; });
+  updatePadPreview();
+});
+window.addEventListener('resize', updatePadPreview);
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+
+// ---------- 提交和结果 ----------
+$('slider').addEventListener('input', (e) => {
+  $('after').style.clipPath = `inset(0 0 0 ${e.target.value}%)`;
+  $('divider').style.left = `${e.target.value}%`;
+});
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!file) return showStatus('请先选择一张照片', 'error');
+  const fd = new FormData();
+  fd.append('image', file);
+  fd.append('mode', mode);
+  for (const id of ['prompt', 'steps', 'guidance', 'seed']) fd.append(id, $(id).value);
+  if (mode === 'inpaint') {
+    const { blob, painted } = await maskBlob();
+    if (!painted) return showStatus('先在照片上涂出要重绘的区域', 'error');
+    fd.append('mask', blob, 'mask.png');
+  } else {
+    for (const id of ['left', 'top', 'right', 'bottom']) fd.append(id, $(id).value);
+  }
+  $('go').disabled = true;
+  showStatus('上传中…');
+  try {
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    poll(data.id);
+  } catch (err) {
+    $('go').disabled = false;
+    showStatus(err.message, 'error');
+  }
+});
+
+function poll(id) {
+  const tick = async () => {
+    let s;
+    try {
+      s = await (await fetch(`api/jobs/${id}`)).json();
+    } catch {
+      return setTimeout(tick, 3000);
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务`);
+    } else if (s.status === 'running') {
+      let text = `${s.stage}… 已用 ${s.elapsed} 秒`;
+      if (!s.warm && s.elapsed > 15) text += '（第一次运行，或者刚用过其他 Demo 时，要先把约 22GB 模型读进来）';
+      showStatus(text);
+    } else if (s.status === 'error') {
+      $('go').disabled = false;
+      return showStatus(s.error, 'error');
+    } else if (s.status === 'done') {
+      $('go').disabled = false;
+      results.unshift(s);
+      showStatus(`完成，用时 ${s.elapsed} 秒${s.mode === 'inpaint' ? '。左右拖动图片对比前后' : '。虚线框是原图的位置'}`, 'done');
+      return show(0);
+    }
+    setTimeout(tick, 1500);
+  };
+  tick();
+}
+
+function show(i) {
+  const s = results[i];
+  const inpaint = s.mode === 'inpaint';
+  $('empty').hidden = true;
+  // 局部重绘：原图和结果一样大，拖动对比；扩图：只显示结果，用虚线框标出原图的位置
+  $('before').src = inpaint ? s.files.input : s.files.result;
+  $('after').src = s.files.result;
+  for (const id of ['after', 'divider', 'slider', 'tagBefore', 'tagAfter']) $(id).hidden = !inpaint;
+  $('origbox').hidden = inpaint;
+  if (inpaint) {
+    $('slider').value = 50;
+    $('slider').dispatchEvent(new Event('input'));
+  } else {
+    const [x, y, w, h] = s.box;
+    Object.assign($('origbox').style, { left: `${x * 100}%`, top: `${y * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` });
+  }
+  const prompt = Object.assign(document.createElement('p'), { className: 'prompt', textContent: s.prompt || '（没写描述）' });
+  const info = Object.assign(document.createElement('p'), {
+    textContent: `${inpaint ? '局部重绘' : '扩图'} · ${s.size} · ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${s.elapsed} 秒` });
+  const link = Object.assign(document.createElement('a'), { href: s.files.result, download: `fill_${s.seed}.png`, textContent: '下载结果' });
+  $('meta').replaceChildren(prompt, info, link);
+  $('shot').hidden = false;
+
+  $('thumbs').replaceChildren(...results.map((r, k) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = k === i ? 'on' : '';
+    b.title = r.prompt || (r.mode === 'inpaint' ? '局部重绘' : '扩图');
+    b.setAttribute('aria-label', `查看第 ${results.length - k} 张`);
+    b.append(Object.assign(document.createElement('img'), { src: r.files.result, alt: '' }));
+    b.addEventListener('click', () => show(k));
+    return b;
+  }));
+  $('history').hidden = results.length < 2;
+}
+</script>
+</body>
+</html>

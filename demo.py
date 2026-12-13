@@ -1,14 +1,14 @@
-"""网页 Demo 合集：指令编辑、换装、文生图三个页面在同一个地址，用页面顶部的标签切换。
+"""网页 Demo 合集：指令编辑、局部重绘、换装、文生图四个页面在同一个地址，用页面顶部的标签切换。
 
 在 E:\\code\\othercode\\comfyui_study 下运行（或者双击 run_demo.bat）：
     .venv\\Scripts\\python.exe demo.py
 浏览器会自动打开 http://127.0.0.1:7860 。加 --no-browser 则不自动打开浏览器。
 
 ComfyUI 没开的话会在后台自动启动，关掉本程序时一起关闭；先开了 run_comfyui.bat 的话就直接用它，关掉本程序时它不受影响。
-三个 Demo 共用一个 ComfyUI 和一个显卡队列：任务按提交顺序一个一个跑，换到另一个 Demo 后的第一张图要重新加载模型。
+所有 Demo 共用一个 ComfyUI 和一个显卡队列：任务按提交顺序一个一个跑，换到另一个 Demo 后的第一张图要重新加载模型。
 某个 Demo 缺模型时其他 Demo 照常能用，缺的那个在提交时提示怎么下载。
 
-代码在 demos/ 里：common.py 是共用部分，edit.py / swap.py / t2i.py 各是一个 Demo，页面在 demos/web/。
+代码在 demos/ 里：common.py 是共用部分，edit.py / fill.py / swap.py / t2i.py 各是一个 Demo，页面在 demos/web/。
 """
 import sys
 import threading
@@ -17,10 +17,11 @@ import webbrowser
 from aiohttp import web
 
 import clothes_swap as cs
-from demos import common, edit, swap, t2i
+from demos import common, edit, fill, swap, t2i
 
 HOST, PORT = "127.0.0.1", 7860
 DEMOS = [("edit", "指令编辑（FLUX 3 Image Klein）", edit),   # 第一个是首页
+         ("fill", "局部重绘（OneReward）", fill),
          ("swap", "换装（FLUX.1 Fill）", swap),
          ("t2i", "文生图（FLUX.1）", t2i)]
 
@@ -31,13 +32,8 @@ def redirect(location):
     return handler
 
 
-def main():
-    sys.stdout.reconfigure(errors="replace")
-    try:
-        common.ensure_server()
-    except cs.SwapError as e:
-        sys.exit(str(e))
-
+def build_app():
+    """检查各 Demo 的模型并组装应用（ComfyUI 要已经在运行）。缺模型的 Demo 照样挂上，提交时提示怎么下载。"""
     app = web.Application(client_max_size=30 * 1024 * 1024)  # 上传的照片最大 30MB
     app.router.add_get("/", redirect(f"/{DEMOS[0][0]}/"))
     for path, title, module in DEMOS:
@@ -45,6 +41,17 @@ def main():
         print(f"{title}：{'就绪' if not problem else problem}", flush=True)
         app.router.add_get(f"/{path}", redirect(f"/{path}/"))
         app.add_subapp(f"/{path}", module.make_app())
+    return app
+
+
+def main():
+    sys.stdout.reconfigure(errors="replace")
+    try:
+        common.ensure_server()
+    except cs.SwapError as e:
+        sys.exit(str(e))
+
+    app = build_app()
     url = f"http://{HOST}:{PORT}"
 
     async def announce(_app):

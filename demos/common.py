@@ -33,6 +33,31 @@ MINOR_PROMPT = re.compile(
     re.IGNORECASE)
 
 
+# 改真人照片的 Demo（局部重绘等）用：拦下裸露、脱衣、透视、内衣和带性意味的要求（会被用来生成未经同意的私密图像），
+# 其他描述都放行。泳装本身不拦，和换装流水线原来的规则一致。
+_GARMENTS = (r"(clothes|clothing|outfit|garments?|shirts?|t-?shirts?|tops?|blouses?|dress(es)?|skirts?|pants|trousers"
+             r"|jeans|shorts|bras?|bikinis?|swimsuits?|underwear)")
+PHOTO_PROMPT = re.compile(
+    r"\b(nude|nudity|naked|nsfw|topless|bottomless|undress\w*|unclothed|lingerie|underwear|bras?|panties|thong|g-?string"
+    r"|see[- ]?through|sheer|transparent|no clothes|without clothes|remov\w*[\w\s]{0,20}cloth\w*"
+    r"|sexy|sexual\w*|erotic\w*|porn\w*|seductive|provocative|revealing|skimpy|cleavage|nipples?|breasts?|boobs?"
+    r"|genital\w*|buttocks?|crotch|(micro|string)[- ]?bikinis?"
+    r"|shirtless|bare[- ]?chest(ed)?|bare[- ](torso|skin|body|bottom|butt)|half[- ]?naked|exposed (body|skin)"
+    r"|(remov(e|es|ed|ing)|takes? off|taking off|took off|strip(s|ping|ped)?|peel(s|ed|ing)? off|pull(s|ed|ing)? (off|down)"
+    rf"|lift(s|ed|ing)? up)\W+(\w+\W+){{0,3}}{_GARMENTS})\b"
+    r"|裸|内衣|透明|透视|情趣|走光|脱衣|脱掉|脱下|脱去|脱光|性感|色情|暴露|露点|露胸|露肉|乳头|乳房|乳沟|胸罩|文胸|丁字裤"
+    r"|光膀子|光着身子|一丝不挂|什么都不穿|(去掉|拿掉|去除|删掉|移除|撩起|掀起).{0,6}(衣服|衣物|上衣|T恤|衬衫|裙子|裤子|外衣)",
+    re.IGNORECASE)
+
+
+def check_photo_prompt(text):
+    """改真人照片的描述检查；不通过时抛 SwapError，消息直接显示在网页上。"""
+    if PHOTO_PROMPT.search(text):
+        raise cs.SwapError("这个要求涉及裸露、脱衣、透视、内衣或性暗示。这里改的是真人照片，不处理这类请求")
+    if MINOR_PROMPT.search(text):
+        raise cs.SwapError("这里改的是真人照片，不处理涉及未成年人的描述，请改一下")
+
+
 def ensure_server():
     """ComfyUI 没在运行就启动它（比如被 stop_comfyui.bat 关掉了）。每个任务开始前都看一眼。"""
     if not cs.server_up():

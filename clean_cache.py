@@ -35,6 +35,7 @@ def output_files():
     """生成的图片和上传的照片。命令行 --out 指定的结果目录和 outputs/capability 不在其中。"""
     return [*(ROOT / "outputs" / "web_demo").glob("*"),                       # 换装 Demo 每个任务的照片和结果
             *(ROOT / "outputs" / "edit_demo").glob("*"),                      # 指令编辑 Demo 每个任务的照片和结果
+            *(ROOT / "outputs" / "fill_demo").glob("*"),                      # 局部重绘 Demo 每个任务的照片、蒙版和结果
             *(ROOT / "outputs" / "t2i_demo").glob("*"),                       # 文生图 Demo 每个任务的结果
             *(p for p in (COMFY / "output").glob("*") if p.name not in KEEP),  # ComfyUI 存的图片
             *(COMFY / "input").glob("cs_*")]                                   # 脚本上传给 ComfyUI 的照片
