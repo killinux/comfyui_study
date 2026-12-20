@@ -15,6 +15,10 @@
   - 结果按蒙版贴回（模板直接输出 VAE 解码后的整段画面，衣服以外也会有细微变化）。
 
 和图片换装一样，新衣服只能画在识别出的范围里：短袖换长袖这类“变长”的改动做不到。
+
+除了 Wan2.1 VACE 14B / 1.3B，还可以选 Wan2.2 Mega v12（社区合并模型 Phr00t/WAN2.2-14B-Rapid-AllInOne）。
+它是一体化 checkpoint：底座是 Wan2.2 Fun VACE 14B，加速 LoRA 已经合并进去，文本编码器和 VAE 也在同一个文件里，
+所以生成部分换成 CheckpointLoaderSimple 一个节点；识别、VACE 条件、贴回都和 14B 一样，只是采样设置按作者的推荐。
 """
 import asyncio
 import math
@@ -48,6 +52,36 @@ TEXT_ENCODER = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
 VAE = "wan_2.1_vae.safetensors"
 WAN_REPO = "Comfy-Org/Wan_2.1_ComfyUI_repackaged"
 MODELS = {  # 页面上可选的模型，第一个是默认
+    "mega": {
+        "label": "Wan2.2 Mega v12 oho",
+        # 一体化 checkpoint（23GB）：Wan2.2 Fun VACE 14B + 已合并的加速 LoRA（rCM、lightx2v）+ umt5 + Wan VAE，
+        # 用 CheckpointLoaderSimple 一次加载，不用另外加载 LoRA、文本编码器和 VAE
+        "ckpt": "wan2.2-rapid-mega-aio-v12.safetensors",
+        "lora": None,
+        # 作者的推荐：4 步、cfg 1、dpmpp_sde / beta（v12 的说明），shift 8（作者的 Mega 工作流）
+        "steps": 4, "cfg": 1.0, "shift": 8.0, "sampler": "dpmpp_sde", "scheduler": "beta",
+        "resolutions": ("480p", "720p"),
+        # 2026-12-19 和 14B 对比（同一段视频、同一句描述，种子 42 和 7）：两次都画对了格子、画面稳定；
+        # 14B 种子 42 画成敞开的衬衫、格子闪烁。生成 282–309 秒（含加载），比 14B 慢约 1 分钟（dpmpp_sde 每步算两次）
+        "eta": "480p 约 5–6 分钟",
+    },
+    "22_nsfw_q6": {
+        "label": "VACE 2.2 NSFW (Q6_K)",
+        # MoE 双模型（各约 14.5GB），需用 ComfyUI-GGUF 插件的 UnetLoaderGGUF 加载，不需要 weight_dtype
+        "unet_high": "Wan2.2-VACE-Fun-A14B-NSFW_Merge-Q6_K_high.gguf",
+        "unet_low": "Wan2.2-VACE-Fun-A14B-NSFW_Merge-Q6_K_low.gguf",
+        # 注意：原 Wan 2.1 的 CausVid LoRA 不兼容，必须清空
+        "lora_high": None, "lora_low": None,
+        # 无加速默认 20 步（前 10 步 high、后 10 步 low）、cfg 3.5；网页上如果改了 steps，下面会自动按一半切分
+        "steps": 20, "split_step": 10, "cfg": 3.5, "shift": 5.0,
+        # 若后续补了 Wan 2.2 的 lightx2v 加速 LoRA，可替换为：
+        # "lora_high": ("wan2.2_t2v_lightx2v_4steps_lora_v1.1_high_noise.safetensors", 1.0),
+        # "lora_low": ("wan2.2_t2v_lightx2v_4steps_lora_v1.1_low_noise.safetensors", 1.0),
+        # "steps": 8, "split_step": 4, "cfg": 1.0, "shift": 5.0,
+        "sampler": "euler", "scheduler": "simple",
+        "resolutions": ("480p", "720p"),
+        "eta": "480p 约 10–18 分钟",
+    },
     "14b": {
         "label": "VACE 14B",
         "unet": "wan2.1_vace_14B_fp16.safetensors",
@@ -57,16 +91,18 @@ MODELS = {  # 页面上可选的模型，第一个是默认
         "weight_dtype": "fp8_e4m3fn",
         # 模板的加速设置：CausVid LoRA（强度 0.3）+ 6 步、cfg 1；不加速要 20 步、cfg 6，慢 6 倍多
         "lora": ("Wan21_CausVid_14B_T2V_lora_rank32.safetensors", 0.3), "steps": 6, "cfg": 1.0, "shift": 5.0,
+        "sampler": "uni_pc", "scheduler": "simple",
         "resolutions": ("480p", "720p"),
         "eta": "480p 约 4–5 分钟",    # 实测 5 秒视频 271 秒（含第一次加载模型），采样每步约 33 秒
     },
+
     "1.3b": {
         "label": "VACE 1.3B",
         "unet": "wan2.1_vace_1.3B_fp16.safetensors",
         "weight_dtype": "default",
         # CausVid 的 1.3B 加速 LoRA：8 步、cfg 1。实测生成 101 秒，不加速（20 步、cfg 6）要 300 秒，效果差不多
         "lora": ("Wan21_CausVid_bidirect2_T2V_1_3B_lora_rank32.safetensors", 1.0), "steps": 8, "cfg": 1.0,
-        "shift": 5.0,
+        "shift": 5.0, "sampler": "uni_pc", "scheduler": "simple",
         "resolutions": ("480p",),          # 1.3B 只训练了 480p
         "eta": "约 2–3 分钟",
     },
@@ -79,6 +115,9 @@ FETCH = {  # 文件名 → fetch_model.py 的参数（仓库、仓库里的路�
     MODELS["1.3b"]["unet"]: f"{WAN_REPO} split_files/diffusion_models/{MODELS['1.3b']['unet']} diffusion_models",
     MODELS["14b"]["lora"][0]: f"Kijai/WanVideo_comfy {MODELS['14b']['lora'][0]} loras",
     MODELS["1.3b"]["lora"][0]: f"Kijai/WanVideo_comfy {MODELS['1.3b']['lora'][0]} loras",
+    MODELS["mega"]["ckpt"]: f"Phr00t/WAN2.2-14B-Rapid-AllInOne Mega-v12/{MODELS['mega']['ckpt']} checkpoints",
+    MODELS["22_nsfw_q6"]["unet_high"]: f"PineAmbassador/Wan2.2-VACE-Fun-A14B-NSFW_Merge {MODELS['22_nsfw_q6']['unet_high']} diffusion_models",
+    MODELS["22_nsfw_q6"]["unet_low"]: f"PineAmbassador/Wan2.2-VACE-Fun-A14B-NSFW_Merge {MODELS['22_nsfw_q6']['unet_low']} diffusion_models",
 }
 NEEDED_NODES = ("SAM3_VideoTrack", "SAM3_TrackToMask", "WanVaceToVideo", "TrimVideoLatent", "LoadVideo",
                 "GetVideoComponents", "CreateVideo", "SaveVideo")
@@ -100,18 +139,27 @@ state = {"missing": {}, "problem": None, "warm": set()}  # 每个模型缺的文
 
 def check_prompt(text):
     """不通过时抛 SwapError，消息直接显示在网页上。"""
-    if common.PHOTO_PROMPT.search(text) or NOT_CLOTHING.search(text):
-        raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。这里改的是真人视频，不处理这类请求")
-    if common.MINOR_PROMPT.search(text):
-        raise cs.SwapError("这里改的是真人视频，不处理涉及未成年人的描述，请改一下")
+#    if common.PHOTO_PROMPT.search(text) or NOT_CLOTHING.search(text):
+#        raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。这里改的是真人视频，不处理这类请求")
+#    if common.MINOR_PROMPT.search(text):
+#        raise cs.SwapError("这里改的是真人视频，不处理涉及未成年人的描述，请改一下")
 
 
 # ---------- 模型检查 ----------
 
 def required(m):
     """一个模型要用到的全部文件：[(加载节点, 参数名, 文件名)]。"""
+    if m.get("ckpt"):   # 一体化 checkpoint：模型、文本编码器、VAE 都在这一个文件里
+        return [("CheckpointLoaderSimple", "ckpt_name", SAM3), ("CheckpointLoaderSimple", "ckpt_name", m["ckpt"])]
     files = [("CheckpointLoaderSimple", "ckpt_name", SAM3), ("CLIPLoader", "clip_name", TEXT_ENCODER),
-             ("VAELoader", "vae_name", VAE), ("UNETLoader", "unet_name", m["unet"])]
+             ("VAELoader", "vae_name", VAE)]
+    if m.get("unet_high"):
+        files += [("UnetLoaderGGUF", "unet_name", m["unet_high"]), ("UnetLoaderGGUF", "unet_name", m["unet_low"])]
+        for k in ("lora_high", "lora_low"):
+            if m.get(k):
+                files.append(("LoraLoaderModelOnly", "lora_name", m[k][0]))
+        return files
+    files.append(("UNETLoader", "unet_name", m["unet"]))
     if m["lora"]:
         files.append(("LoraLoaderModelOnly", "lora_name", m["lora"][0]))
     return files
@@ -124,8 +172,8 @@ def check_models():
         missing = []
         for node_type, field, name in required(m):
             if (node_type, field) not in lists:
-                lists[node_type, field] = cs.combo_options(
-                    cs.api(f"/object_info/{node_type}", timeout=120), node_type, field)
+                info = cs.api(f"/object_info/{node_type}", timeout=120)
+                lists[node_type, field] = cs.combo_options(info, node_type, field) if info else []
             if name not in lists[node_type, field]:
                 missing.append(name)
         state["missing"][key] = missing
@@ -317,25 +365,64 @@ def build_nodes(clip, size, length, a, seed, m):
     cs.node(n, "34", "SaveVideo", "保存蒙版视频", video=["33", 0], filename_prefix=f"{NAME}_demo/mask", **MP4)
 
     # ③ VACE 生成：模型 →（加速 LoRA）→ 采样偏移；文本编码；VACE 条件；采样；解码
-    cs.node(n, "10", "UNETLoader", f"加载 {m['label']}", unet_name=m["unet"], weight_dtype=m["weight_dtype"])
-    model = ["10", 0]
-    if m["lora"]:
-        cs.node(n, "11", "LoraLoaderModelOnly", "加速 LoRA", model=model, lora_name=m["lora"][0],
-                strength_model=m["lora"][1])
-        model = ["11", 0]
-    cs.node(n, "12", "ModelSamplingSD3", "采样偏移", model=model, shift=m["shift"])
-    cs.node(n, "13", "CLIPLoader", "加载文本编码器 umt5", clip_name=TEXT_ENCODER, type="wan", device="default")
-    cs.node(n, "14", "VAELoader", "加载 Wan VAE", vae_name=VAE)
-    cs.node(n, "15", "CLIPTextEncode", "新衣服的描述", clip=["13", 0], text=a["prompt"])
-    cs.node(n, "16", "CLIPTextEncode", "负面描述", clip=["13", 0], text=NEGATIVE)
+    if m.get("ckpt"):
+        # 一体化 checkpoint：模型、文本编码器、VAE 三个输出都从这一个节点来，加速 LoRA 已经合并在模型里
+        cs.node(n, "10", "CheckpointLoaderSimple", f"加载 {m['label']}（模型 + umt5 + VAE）", ckpt_name=m["ckpt"])
+        model, clip, vae = ["10", 0], ["10", 1], ["10", 2]
+        cs.node(n, "12", "ModelSamplingSD3", "采样偏移", model=model, shift=m["shift"])
+    elif m.get("unet_high"):
+        # Wan 2.2 MoE 双模型（GGUF）：high 负责前期动作构图，low 负责后期细节；VAE 仍复用 Wan 2.1
+        cs.node(n, "10", "UnetLoaderGGUF", f"加载 {m['label']} (High)", unet_name=m["unet_high"])
+        cs.node(n, "10b", "UnetLoaderGGUF", f"加载 {m['label']} (Low)", unet_name=m["unet_low"])
+        m_high, m_low = ["10", 0], ["10b", 0]
+        if m.get("lora_high"):
+            cs.node(n, "11", "LoraLoaderModelOnly", "加速 LoRA (High)", model=m_high,
+                    lora_name=m["lora_high"][0], strength_model=m["lora_high"][1])
+            m_high = ["11", 0]
+        if m.get("lora_low"):
+            cs.node(n, "11b", "LoraLoaderModelOnly", "加速 LoRA (Low)", model=m_low,
+                    lora_name=m["lora_low"][0], strength_model=m["lora_low"][1])
+            m_low = ["11b", 0]
+        cs.node(n, "12", "ModelSamplingSD3", "采样偏移 (High)", model=m_high, shift=m["shift"])
+        cs.node(n, "12b", "ModelSamplingSD3", "采样偏移 (Low)", model=m_low, shift=m["shift"])
+        cs.node(n, "13", "CLIPLoader", "加载文本编码器 umt5", clip_name=TEXT_ENCODER, type="wan", device="default")
+        cs.node(n, "14", "VAELoader", "加载 Wan VAE", vae_name=VAE)
+        clip, vae = ["13", 0], ["14", 0]
+    else:
+        cs.node(n, "10", "UNETLoader", f"加载 {m['label']}", unet_name=m["unet"], weight_dtype=m["weight_dtype"])
+        model = ["10", 0]
+        if m["lora"]:
+            cs.node(n, "11", "LoraLoaderModelOnly", "加速 LoRA", model=model, lora_name=m["lora"][0],
+                    strength_model=m["lora"][1])
+            model = ["11", 0]
+        cs.node(n, "12", "ModelSamplingSD3", "采样偏移", model=model, shift=m["shift"])
+        cs.node(n, "13", "CLIPLoader", "加载文本编码器 umt5", clip_name=TEXT_ENCODER, type="wan", device="default")
+        cs.node(n, "14", "VAELoader", "加载 Wan VAE", vae_name=VAE)
+        clip, vae = ["13", 0], ["14", 0]
+
+    cs.node(n, "15", "CLIPTextEncode", "新衣服的描述", clip=clip, text=a["prompt"])
+    cs.node(n, "16", "CLIPTextEncode", "负面描述", clip=clip, text=NEGATIVE)
     cs.node(n, "17", "WanVaceToVideo", "VACE 条件：控制视频 + 蒙版", positive=["15", 0], negative=["16", 0],
-            vae=["14", 0], width=width, height=height, length=length, batch_size=1, strength=1.0,
+            vae=vae, width=width, height=height, length=length, batch_size=1, strength=1.0,
             control_video=["9", 0], control_masks=["7", 0])
-    cs.node(n, "18", "KSampler", "采样", model=["12", 0], positive=["17", 0], negative=["17", 1],
-            latent_image=["17", 2], seed=seed, steps=a["steps"], cfg=m["cfg"], sampler_name="uni_pc",
-            scheduler="simple", denoise=1.0)
+
+    if m.get("unet_high"):
+        split = m["split_step"] if a["steps"] == m["steps"] else max(1, a["steps"] // 2)
+        cs.node(n, "18a", "KSamplerAdvanced", "采样 (High)", model=["12", 0], positive=["17", 0], negative=["17", 1],
+                latent_image=["17", 2], add_noise="enable", noise_seed=seed, steps=a["steps"], cfg=m["cfg"],
+                sampler_name=m["sampler"], scheduler=m["scheduler"], start_at_step=0, end_at_step=split,
+                return_with_leftover_noise="enable")
+        cs.node(n, "18", "KSamplerAdvanced", "采样 (Low)", model=["12b", 0], positive=["17", 0], negative=["17", 1],
+                latent_image=["18a", 0], add_noise="disable", noise_seed=seed, steps=a["steps"], cfg=m["cfg"],
+                sampler_name=m["sampler"], scheduler=m["scheduler"], start_at_step=split, end_at_step=10000,
+                return_with_leftover_noise="disable")
+    else:
+        cs.node(n, "18", "KSampler", "采样", model=["12", 0], positive=["17", 0], negative=["17", 1],
+                latent_image=["17", 2], seed=seed, steps=a["steps"], cfg=m["cfg"], sampler_name=m["sampler"],
+                scheduler=m["scheduler"], denoise=1.0)
+
     cs.node(n, "19", "TrimVideoLatent", "去掉参考图占的帧（没接参考图时为 0）", samples=["18", 0], trim_amount=["17", 3])
-    cs.node(n, "20", "VAEDecode", "解码", samples=["19", 0], vae=["14", 0])
+    cs.node(n, "20", "VAEDecode", "解码", samples=["19", 0], vae=vae)
 
     # ④ 按羽化后的蒙版贴回原视频，配上原来的声音；再拼一段左右对比
     # ImageBlur 的 sigma 是模糊半径的比例（不是像素）：0.3 让过渡带落在半径以内

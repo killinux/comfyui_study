@@ -9,7 +9,12 @@
 
 全部用 ComfyUI 自带的节点，不需要装插件，在本机运行。提供两种用法：**网页 Demo**（拖进照片、点一下）和**命令行**（可以批量处理）。
 
-网页 Demo 里另外还有三个页面：**指令编辑**（FLUX 3 Image Klein，上传照片、用一句话说怎么改，能把短袖改成长袖、短裙改成长裙）、**局部重绘**（OneReward，自己涂出要改的区域，或者往四周扩图）和**文生图**（FLUX.1）。
+网页 Demo 里另外还有五个页面：
+- **指令编辑**（FLUX 3 Image Klein）：上传照片，用一句话说怎么改。能把短袖改成长袖、短裙改成长裙。
+- **局部重绘**（OneReward）：自己涂出要改的区域，或者往四周扩图。
+- **视频换装**（VACE，默认 Wan2.2 Mega v12）：换掉视频里人物身上的衣服。
+- **图生视频**（Wan2.2 官方 I2V / Rapid Mega）：一张图加一句动作描述，生成 5 秒视频。
+- **文生图**（FLUX.1）。
 
 ![T 恤换成红黑格子衬衫：原图 | 蒙版 | 结果](examples/clothes_swap/person_t-shirt_a-short-sleeve-red_compare.png)
 
@@ -83,6 +88,8 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 | 指令编辑 · FLUX 3 Klein | http://127.0.0.1:7860/edit/ | 上传照片，用一句话说怎么改 | 见下文“指令编辑 Demo” |
 | 局部重绘 · OneReward | http://127.0.0.1:7860/fill/ | 涂出要改的区域、写要画成什么；或者往四周扩图 | 见下文“局部重绘 Demo” |
 | 换装 · FLUX.1 Fill | http://127.0.0.1:7860/swap/ | 上传照片，选衣物、写新衣服的描述 | 上面第 2 步的模型 |
+| 视频换装 · Wan VACE | http://127.0.0.1:7860/vswap/ | 上传一段视频，选衣物、写新衣服的描述 | 见下文“视频换装 Demo” |
+| 图生视频 · Wan2.2 | http://127.0.0.1:7860/i2v/ | 上传一张图，写一句动作描述，生成 5 秒视频 | 见下文“图生视频 Demo” |
 | 文生图 · FLUX.1 | http://127.0.0.1:7860/t2i/ | 写一句描述，生成一张图 | 见下文“文生图 Demo” |
 
 某个 Demo 缺模型时，其他的照常能用；缺模型的那个在提交时会提示怎么下载。
@@ -182,19 +189,25 @@ set MODELSCOPE_API_TOKEN=你的访问令牌
 - **工作流：** 节点和参数取自 ComfyUI 自带的模板“OneReward”（`image_flux.1_fill_dev_OneReward`），代码在 `demos\fill.py`。模板里可选的“去除物体”LoRA 没有接：它会把涂掉的东西当作不存在，涂在人身上的衣服上就等于脱衣。
 - **许可：** OneReward 是 CC BY-NC 4.0，只能非商用。
 
-## 视频换装 Demo（Wan2.1 VACE）
+## 视频换装 Demo（VACE：Wan2.2 Mega / Wan2.1）
 
 上传一段人物视频，选要换的衣物、写新衣服的描述，视频里的这件衣服就换掉了，人、动作、背景和声音保持原样。思路和图片换装一样（先识别衣服，再只重画衣服的区域），每一步换成了视频版：
 
 1. **截取：** 从指定的秒数起截最多 5 秒，转成每秒 16 帧（Wan 训练用的帧率）、约 480p，原视频的声音一起截下来。
 2. **识别：** SAM3 按文字在每一帧里找到并跟踪这件衣服（`SAM3_VideoTrack`），得到逐帧的蒙版。
-3. **生成：** Wan2.1 VACE 按描述重画蒙版里的区域。它是视频模型，一次看到全部 81 帧，新衣服会跟着人动，前后帧一致。
+3. **生成：** VACE 视频模型按描述重画蒙版里的区域。默认用 Wan2.2 Mega v12，也可以选 Wan2.1 VACE 14B 或 1.3B。它是视频模型，一次看到全部 81 帧，所以新衣服会跟着人动，前后帧一致。
 4. **贴回：** 按羽化后的蒙版贴回原视频，衣服以外的像素不变，再配上原来的声音。
 
-**先下载模型。** 文本编码器和 VAE 两个大小共用；SAM3 跟换装流水线共用，下过就不用再下。两个大小下一个就能用，页面上缺文件的那个会显示下载命令，下完刷新页面就行：
+**先下载模型。**
+- 三个模型下一个就能用。页面上缺文件的那个会显示下载命令，下完刷新页面就行。
+- SAM3 跟换装流水线共用，下过就不用再下。
+- Mega 一个文件里就有模型、文本编码器和 VAE，和图生视频共用同一个文件。
+- Wan2.1 的 14B 和 1.3B 另外要下文本编码器和 VAE，这两个文件它们俩共用。
 
 ```bat
-rem 共用：文本编码器（6.7GB）和 VAE（0.25GB）
+rem 默认：Wan2.2 Mega v12（23GB）
+.venv\Scripts\python.exe fetch_model.py Phr00t/WAN2.2-14B-Rapid-AllInOne Mega-v12/wan2.2-rapid-mega-aio-v12.safetensors checkpoints
+rem Wan2.1 VACE 14B / 1.3B 共用：文本编码器（6.7GB）和 VAE（0.25GB）
 .venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors text_encoders
 .venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/vae/wan_2.1_vae.safetensors vae
 rem VACE 14B（效果好）：模型 34.7GB，加速 LoRA 0.3GB
@@ -208,13 +221,26 @@ rem VACE 1.3B（小模型，快）：模型 4.3GB，加速 LoRA 0.1GB
 **用法：** 打开 http://127.0.0.1:7860/vswap/ ，或者点页面顶部的“视频换装”。
 
 1. 上传视频，设好从第几秒开始、截几秒（最长 5 秒）。可以先在播放器里拖到想要的位置，再点“用播放器当前位置”。
-2. 选模型、要换掉的衣物（英文，和换装 Demo 一样）、新衣服的描述（中英文都可以，也可以点示例）。
+2. 选模型（默认 Wan2.2 Mega v12）、要换掉的衣物（英文，和换装 Demo 一样）、新衣服的描述（中英文都可以，也可以点示例）。
 3. 建议先点 **只看识别结果**（约 40 秒）：灰色部分就是要重画的区域，看它是不是正好盖住衣服。满意了再点 **开始换装**。
 4. 完成后可以切换四个视图：结果、左右对比、识别结果、截取的原视频；结果和对比视频都能下载。
 
-- **速度（RTX 4090 Laptop，5 秒 480p 视频）：** 只看识别约 40 秒；14B 约 4.5 分钟（含第一次加载模型，采样每步约 33 秒）；1.3B 约 2.5 分钟。14B 的衣服质感明显更真实。各个页面共用一块显卡，视频任务跑的时候，其他页面的任务要排队。
-- **描述写清楚：** 比如只写 “plaid flannel shirt”，14B 可能画成敞开的格子衬衫套在白 T 恤外面；想要整件就写 “buttoned-up …”。
-- **高级设置：** 随机种子、分辨率（14B 可选 720p，慢很多）、采样步数、识别阈值、蒙版外扩。
+- **速度（RTX 4090 Laptop，5 秒 480p 视频）：**
+  - 只看识别：约 40 秒。
+  - Mega：约 5–6 分钟，其中生成 282–309 秒，包括加载模型。
+  - 14B：约 4.5 分钟，包括第一次加载模型，采样每步约 33 秒。
+  - 1.3B：约 2.5 分钟。
+  - Mega 和 14B 的衣服质感明显比 1.3B 真实。
+  - 各个页面共用一块显卡，视频任务跑的时候，其他页面的任务要排队。
+- **Mega 和 14B 的对比（2026-12-19）：** 用同一段视频、同一句描述（扣好扣子的短袖红黑大格子法兰绒衬衫），种子 42 和 7 各跑一次。
+  - Mega 两次都画对了红黑大方格，画面稳定。种子 7 那次领口露出一点白 T 恤。
+  - 14B 种子 42 画成了敞开的苏格兰格衬衫，格子还在闪：衣服区域相邻帧的变化是原视频的 1.9 倍，Mega 和原视频差不多。种子 7 那次 14B 画得很好。
+  - Mega 每次慢约 1 分钟：作者推荐的 dpmpp_sde 采样器每步要算两次。
+  - 结论：默认改用 Mega，14B 和 1.3B 还能在页面上选。下图每组上下两行，分别是第 1 秒和第 4 秒的局部放大。
+
+  ![Mega 和 14B 的对比：每组从左到右是原视频、Wan2.1 VACE 14B、Wan2.2 Mega v12](examples/vswap/mega_vs_14b.jpg)
+- **描述写清楚：** 比如只写 “plaid flannel shirt”，模型可能画成敞开的格子衬衫套在白 T 恤外面。想要整件就写 “buttoned-up …”。即使这样，14B 换个种子还是可能画成敞开的。
+- **高级设置：** 随机种子、分辨率（Mega 和 14B 可选 720p，慢很多）、采样步数、识别阈值、蒙版外扩。
 - **规格：** 结果是每秒 16 帧、约 480p（宽高按原视频比例，取 16 的倍数），不是原视频的规格。
 - **局限：**
   - 和图片换装一样，新衣服只能画在识别出的范围里，短袖换长袖这类“变长”的改动做不到。
@@ -224,7 +250,13 @@ rem VACE 1.3B（小模型，快）：模型 4.3GB，加速 LoRA 0.1GB
 - **结果位置：** `outputs\vswap_demo\<任务 id>\`，里面有上传的视频、`clip.mp4`（截取并转换后的原视频）、`control.mp4`（识别结果）、`mask.mp4`（黑白蒙版）、`result.mp4` 和 `compare.mp4`。
 - **有内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示或涉及未成年人的请求会被拒绝；描述成皮肤、“什么都不穿”也一样。
 - **工作流：** 节点和参数取自 ComfyUI 自带的模板“Wan2.1 VACE 局部重绘”（`video_wan_vace_inpainting`），代码在 `demos\vswap.py`。和模板的区别：用 SAM3 视频跟踪代替逐帧识别，蒙版区涂灰色（和 VACE 原始实现一致，模板涂的是黑色），结果按蒙版贴回原视频。
-- **许可：** Wan2.1 VACE 是 Apache-2.0。加速 LoRA 来自社区仓库 Kijai/WanVideo_comfy，仓库没有写许可。
+  - 选 Mega 时，生成部分的模型加载换成一个 `CheckpointLoaderSimple`：模型、文本编码器、VAE 都从这一个文件取，加速 LoRA 也已经合并在里面。
+  - 采样用作者推荐的设置：4 步、dpmpp_sde / beta、shift 8。
+  - 识别、VACE 条件和贴回都不变。
+- **许可：**
+  - Wan2.1 VACE 是 Apache-2.0。
+  - Wan2.1 的加速 LoRA 来自社区仓库 Kijai/WanVideo_comfy，仓库没有写许可。
+  - Mega v12 的仓库写的是 Apache-2.0，但它混合了好几个社区模型和加速 LoRA，作者也已经停止维护。
 
 **其他能做视频换装的模型（ComfyUI v0.48 都有官方模板，这里还没试）：**
 
@@ -256,6 +288,118 @@ rem VACE 1.3B（小模型，快）：模型 4.3GB，加速 LoRA 0.1GB
 - **结果位置：** 保存在 `outputs\t2i_demo\<任务 id>\`。
 - **限制：** 涉及未成年人的描述会被拒绝。请只生成虚构的人物。
 - **命令行版：** `.venv\Scripts\python.exe flux_demo.py "a lighthouse on a rocky coast at dusk"`，结果在 `outputs\flux_demo\`。
+
+## 图生视频 Demo（Wan2.2：官方 I2V / Rapid Mega）
+
+给一张图当第一帧，再用一句话描述接下来的动作，生成一段 5 秒的视频。有网页版和命令行版，两个用的是同一套工作流。整个流程只用 ComfyUI 自带的节点，不用装插件。
+
+有三个模型 / 设置可以选：
+
+| 选项 | 是什么 | 采样设置 | 5 秒视频用时 |
+|---|---|---|---|
+| **Wan2.2 I2V 官方 · 4 步**（`wan22`，默认） | Wan2.2 官方的图生视频模型：高噪、低噪两个 14B 模型接力，加 lightx2v 的 4 步加速 LoRA | 4 步、cfg 1、`euler / simple`、shift 5 | 约 1 分 40 秒 |
+| **Wan2.2 Rapid Mega v12**（`mega`） | 社区合并模型 Phr00t/WAN2.2-14B-Rapid-AllInOne（SFW 版）：Wan2.2 + VACE + 加速 LoRA + 文本编码器 + VAE 打包成一个文件 | 4 步、cfg 1、`dpmpp_sde / beta`、shift 8 | 约 3 分半 |
+| **Wan2.2 I2V 官方 · 原版 20 步**（`wan22-full`） | 同一对官方模型，不加速（官方模板的默认设置） | 20 步、cfg 3.5、`euler / simple`、shift 5 | 约 12 分 40 秒 |
+
+![同一张图、同一个种子：上面一行 Mega，下面一行官方 4 步版](examples/i2v/mega_vs_wan22.jpg)
+
+*同一张图、同一个种子（42），描述 “The young man smiles warmly, raises his right hand and waves at the camera.”。上面一行是 Mega：挥手幅度大，但镜头自己推近了，画面越来越亮、越来越艳，背景也变了。下面一行是官方 4 步版：只动了该动的手和表情，其余和原图一致。视频见 [`examples/i2v/person_wave_wan22.mp4`](examples/i2v/person_wave_wan22.mp4)。*
+
+**怎么选**（2026-12-19 实测：同一张图、种子 42、512×752、81 帧，三种动作各一段）：
+
+| 动作 | Mega v12 | 官方 4 步 |
+|---|---|---|
+| 走向镜头 | 走了，镜头跟着后退；背景变成一条更亮的砖墙巷子，脸有些变样 | 走了；背景、暗调和脸都和原图一致 |
+| 微笑挥手 | 挥了，幅度大；镜头自己推近到半身 | 微笑、抬右手挥手；镜头不动 |
+| 镜头环绕 | 镜头动了：到第 5 秒人已经是侧面，背景的透视也跟着变（巷子被重画了） | 没做到：几乎是静止画面，最后人往前迈了一步 |
+| 用时（模型已加载） | 212–215 秒 | 97–100 秒 |
+
+- **官方 4 步版最忠实于原图，也最快。** 人脸、衣服、背景和色调从头到尾基本不变。弱点是镜头运动：“镜头环绕”它没做出来，要环绕、推拉这类效果时 Mega 更听话。
+- **Mega 动作和镜头更大胆，“镜头环绕”只有它做出来了，但会跑偏。** 三段视频都是从第 1 秒起越来越亮、越来越艳：原图的平均饱和度是 27.7（0–255），Mega 第 0 帧就到了 35，第 5 秒涨到 51–62；官方版一直在 26–28。背景会被重画成别的样子，人脸到后面也像换了个人。
+- **第 0 帧和原图的接近程度（PSNR，越高越接近）：** Mega 34.0–34.3 dB，官方 4 步版 37.8–37.9 dB，官方原版 20 步 36.2–36.3 dB。
+- **官方原版 20 步没有明显更好。** 跑了“走向镜头”和“镜头环绕”两段，每段 12 分 40 秒，是 4 步版的 7 倍多。画面和 4 步版一样忠实于原图，略软一些；“镜头环绕”里人站着没动，镜头只横移了一点。平时用 4 步版就够了。
+- **两个模型都没做到的：** “把手从口袋里拿出来”，三个设置都让手一直插在口袋里。
+- **同步播放的对比页：** 用浏览器打开 [`html/i2v-compare.html`](html/i2v-compare.html)，可以并排、滑动、来回切换着看这几段视频。
+
+**先下载模型：**
+
+```bat
+rem 官方 I2V（约 29GB）：高噪、低噪两个模型和两个 4 步加速 LoRA
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors loras
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors loras
+rem 官方 I2V 还要 umt5 文本编码器（6.3GB）和 Wan VAE（0.24GB），和视频换装共用，下载过就不用再下
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/vae/wan_2.1_vae.safetensors vae
+rem Mega（23GB），和视频换装共用
+.venv\Scripts\python.exe fetch_model.py Phr00t/WAN2.2-14B-Rapid-AllInOne Mega-v12/wan2.2-rapid-mega-aio-v12.safetensors checkpoints
+```
+
+两个模型不用都下：只下其中一个，页面上另一个会显示成“缺模型文件”并给出下载命令，下载完刷新页面就能选。
+
+**网页版：** 打开 http://127.0.0.1:7860/i2v/ ，或者点页面顶部的“图生视频”。
+
+1. 上传一张图。人物、风景都可以，视频的画面比例跟着图片走。
+2. 选模型。默认是官方 4 步版；想要更大的动作或镜头运动可以试 Mega。
+3. 写动作描述，或者点下面的示例。一次只写一个主要动作。
+4. 选视频长度（1–5 秒），点 **生成视频**。
+5. 完成后可以播放、下载视频。下面还有一张抽帧预览图：原图加上从视频里均匀抽的 6 帧。
+
+- **高级设置：** 随机种子、分辨率（Mega 可以选 720p，很慢）、采样步数（默认跟着模型走）。
+- **结果位置：** `outputs\i2v_demo\<任务 id>\`，里面有上传的图片、`result.mp4` 和 `frames.jpg`。
+- **显卡和内存：** 和其他页面共用一块显卡。
+  - 同一个模型连着生成，不用重新加载。
+  - 上一个任务用的不是同一套模型时（别的页面的任务，或者在这一页换了模型），会先让 ComfyUI 卸掉所有模型、清空缓存，再加载要用的。
+  - 这样内存里不会同时留着两套大模型：Mega 23GB，官方版两个模型各 13GB 再加 6GB 的文本编码器，合起来约 56GB，64GB 的内存会很紧张。
+
+**命令行版：**
+
+```bat
+.venv\Scripts\python.exe i2v.py examples\clothes_swap\person.png --prompt "The young man smiles warmly, raises his right hand and waves at the camera." --seed 42
+.venv\Scripts\python.exe i2v.py examples\clothes_swap\person.png --prompt "The young man walks slowly toward the camera." --model mega --seed 42
+```
+
+- **ComfyUI：** 没在运行时会自动在后台启动，跑完自动关闭。如果已经开着（网页 Demo 或 `run_comfyui.bat`），就直接用开着的那个。
+- **结果：** 保存在 `outputs\i2v\`，视频叫 `<图片名>_<模型>_<描述开头几个词>_<种子>.mp4`，旁边还有一张抽帧预览图 `..._frames.jpg`。
+
+| 参数 | 默认 | 说明 |
+|---|---|---|
+| `--prompt` | — | 英文描述，写清楚谁、做什么动作、镜头怎么动 |
+| `--model` | wan22 | `wan22`（官方 + 4 步 LoRA）、`mega`（社区合并版）、`wan22-full`（官方原版 20 步，很慢） |
+| `--seconds` | 5 | 视频长度，1–5 秒 |
+| `--size` | 480p | 画面面积约等于 832×480，宽高按原图比例取 16 的倍数。`720p` 只有 Mega 能选，慢很多 |
+| `--seed` | 随机 | 固定之后结果可以复现 |
+| `--steps` | 跟着模型 | 采样步数：`wan22` 和 `mega` 是 4，`wan22-full` 是 20。官方版的两个模型各跑一半 |
+| `--sampler`、`--scheduler` | 跟着模型 | `wan22`：euler、simple（官方模板）；`mega`：dpmpp_sde、beta（作者对 v12 推荐的设置） |
+| `--shift` | 跟着模型 | 采样偏移：`wan22` 是 5，`mega` 是 8 |
+| `--negative` | 跟着模型 | 反向描述。cfg 为 1 时不起作用，只有 `wan22-full`（cfg 3.5）用得上，默认是官方模板里那句 |
+| `--export-workflow 路径` | — | 另存一份 `路径_api.json`（API 格式工作流） |
+
+**原理：**
+
+官方 I2V（`wan22`、`wan22-full`）：
+- Wan2.2 的 14B 模型拆成了两个：**高噪模型**负责去噪的前半段，这时画面还全是噪声，它决定构图和动作；**低噪模型**负责后半段，补细节。
+- 工作流里是两个 `KSamplerAdvanced` 接力。4 步时，第一个用高噪模型从第 0 步跑到第 2 步，把还带着噪声的结果交给第二个；第二个用低噪模型从第 2 步跑到结束。
+- 起始帧交给 `WanImageToVideo`：图片和后面 80 帧灰色画面一起编码，拼进模型的输入里，再用一个蒙版标出“第 0 帧是给定的”。
+- 4 步靠的是 lightx2v 的加速 LoRA，高噪、低噪各一个，cfg 1。不加 LoRA 就是官方原版：20 步、cfg 3.5，每步要算两次。
+- 16GB 显存放不下两个 13GB 的模型，ComfyUI 会轮流把它们搬进显存，所以每段视频里有两次约 10 秒的“换模型”。
+
+Mega（`mega`）：
+- Mega 里带了 VACE，图生视频就是靠它实现的。
+- 给 `WanVaceToVideo` 的控制视频只有 1 帧，就是原图；蒙版也只有 1 帧，值为 0，表示“保持不变”。
+- 不够 81 帧的部分，这个节点会自己补上：画面补灰色，蒙版补 1，表示“由模型生成”。
+- 所以第 0 帧就是原图，后面 80 帧由模型接着往下画。
+- 作者自带的工作流用插件 KJNodes 的 `WanVideoVACEStartToEndFrame` 做同一件事，这里换成了自带节点。
+
+**说明：**
+- **速度（RTX 4090 Laptop，512×752，5 秒视频）：**
+  - **官方 4 步版：** 模型已加载时 97–100 秒。换模型后的第一段要从硬盘读两个 13GB 的模型，多花 0.5–1.5 分钟（实测 127 秒那次，文件刚下载完、还在系统缓存里）。两个模型各跑 2 步，每个阶段约 33 秒（其中约 10 秒是把模型搬进显存），其余是文本编码、图片编码和视频解码。
+  - **Mega：** 模型已加载时 212–215 秒，第一次含加载约 250 秒。`dpmpp_sde` 每步要算两次。1 秒的视频也要 1 分半，因为文本编码器每次都要重新跑，图片要编码，视频要解码。
+  - **官方原版 20 步：** 759–761 秒（约 12 分 40 秒，含加载）。cfg 3.5 时每步要算两次，每步约 36 秒，一共 20 步。
+  - **ComfyUI 没开时：** 启动还要再加约 40 秒。
+- **内容限制：** 图生视频动的是照片里的人。描述里要求裸露、脱衣、透视、内衣、带性暗示，或者涉及未成年人的，会被拒绝，规则和视频换装相同。
+- **许可：** 官方模型（Wan-AI/Wan2.2-I2V-A14B）和 lightx2v 的加速 LoRA 都是 Apache-2.0。Mega 的仓库写的也是 Apache-2.0，但它混合了好几个社区模型和加速 LoRA，作者已经停止维护。
 
 ## 命令行怎么用
 
@@ -379,15 +523,18 @@ rem 生成一张虚构人物的测试图
 | `app/` | 独立的换装程序，重画用的模型可以换（FLUX.1 Fill dev、OneReward、FLUX 3 Image Klein）。自带网页、命令行、模型清单和下载脚本，只用 Python 标准库，不引用这个目录以外的代码。说明见 [`app/README.md`](app/README.md) |
 | `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
 | `demo.py`、`run_demo.bat` | 网页 Demo 的入口：几个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
-| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`vswap.py` 视频换装、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
+| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`vswap.py` 视频换装、`i2v.py` 图生视频、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
 | `demos/template.py`、`demos/web/template.html` | 新建 Demo 的模板：照片 → ComfyUI 工作流 → 结果，不用模型就能跑（用的是自带的模糊节点）。复制改名后照着 `template.py` 开头的步骤改，再在 `demo.py` 里注册 |
 | `docs/new-demo.md` | 如何新建一个网页 Demo：整体结构、可以直接用的函数、从模板开始的每一步、调试方法和常见问题 |
 | `docs/add-model.md` | 如何给 `app/` 加新模型：只改 `models.json` 的情况、要改一个函数的情况、加一种新架构的六处改动，带实测过的例子 |
+| `docs/switch-model.md` | 如何给视频换装、图生视频换模型：改哪个文件、`MODELS` 每个字段的意思、换默认和加新模型的步骤、例子、验证方法和常见问题 |
 | `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
+| `i2v.py` | 图生视频（命令行）：一张图加一句描述，生成 5 秒视频（Wan2.2 官方 I2V 或 Rapid Mega v12，只用 ComfyUI 自带节点） |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
 | `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |
 | `examples/flux3_klein/` | 指令编辑（FLUX 3 Image Klein）的对比图：格子衬衫、长袖、长裙 |
+| `examples/i2v/` | 图生视频的示例：结果视频、抽帧预览图、API 格式工作流，以及两个模型的对比图 |
 | `run_comfyui.bat` | 启动 ComfyUI 网页界面（http://127.0.0.1:8188 ），带插件管理器 |
 | `stop_comfyui.bat`、`stop_comfyui.py` | 关掉本项目在运行的 ComfyUI 和网页 Demo，包括后台没有窗口的。加 `--list` 只列出不关闭 |
 | `clean_cache.bat`、`clean_cache.py` | 清理缓存并重启：关服务、删临时文件，可选删生成的图片和上传的照片，再重新打开刚才开着的服务。加 `--list` 只看不动手，`--outputs` 不询问直接删图片，`--no-restart` 清理完不重新打开 |

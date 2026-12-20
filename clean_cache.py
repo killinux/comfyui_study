@@ -26,9 +26,13 @@ COMFY = ROOT / "ComfyUI"
 KEEP = {"_output_images_will_be_put_here"}  # ComfyUI 仓库自带的占位文件，删了子模块会显示有改动
 
 
+CODE_DIRS = (ROOT, ROOT / "demos")  # 本项目自己的 Python 代码目录；app/ 由 app\clean_cache.bat 自己清理
+
+
 def temp_files():
-    """随时可以删的：ComfyUI 的预览图、Python 的字节码缓存。"""
-    return [*(COMFY / "temp").glob("*"), *ROOT.glob("__pycache__")]
+    """随时可以删的：ComfyUI 的预览图、本项目代码的字节码缓存（根目录和 demos/ 下的 __pycache__，
+    包括已经删掉的模块留下的 .pyc）。"""
+    return [*(COMFY / "temp").glob("*"), *(p for d in CODE_DIRS for p in d.glob("__pycache__"))]
 
 
 def output_files():
@@ -38,6 +42,7 @@ def output_files():
             *(ROOT / "outputs" / "fill_demo").glob("*"),                      # 局部重绘 Demo 每个任务的照片、蒙版和结果
             *(ROOT / "outputs" / "t2i_demo").glob("*"),                       # 文生图 Demo 每个任务的结果
             *(ROOT / "outputs" / "vswap_demo").glob("*"),                     # 视频换装 Demo 每个任务的视频和结果
+            *(ROOT / "outputs" / "i2v_demo").glob("*"),                       # 图生视频 Demo 每个任务的图片和视频
             *(p for p in (COMFY / "output").glob("*") if p.name not in KEEP),  # ComfyUI 存的图片
             *(COMFY / "input").glob("cs_*")]                                   # 脚本上传给 ComfyUI 的照片和视频
 

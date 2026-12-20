@@ -8,3 +8,17 @@ outputs/
 
 # Chrome writes this next to a local page it opens
 debug.log
+
+# Generated images and videos (results, comparison and frame sheets, test clips): kept on disk, not committed.
+# Files committed before this rule stay tracked. To commit a new image on purpose: git add -f <file>
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.mov
+*.m4v
+*.webm
+*.mkv
+*.avi

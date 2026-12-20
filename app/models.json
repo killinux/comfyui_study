@@ -6,7 +6,7 @@
       "id": "fill-dev",
       "name": "FLUX.1 Fill dev",
       "kind": "fill",
-      "about": "官方的局部重绘模型。23.8GB，放不进 16GB 显存，是三个里最慢的。",
+      "about": "官方的局部重绘模型。23.8GB，放不进 16GB 显存,，是三个里最慢的。",
       "unet": "flux1-fill-dev.safetensors",
       "weight_dtype": "default",
       "text_encoders": ["clip_l.safetensors", "t5xxl_fp16.safetensors"],

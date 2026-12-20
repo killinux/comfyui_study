@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>视频换装模型对比</title>
+<style>
+  /* 版式和配色沿用 video-swap.html：760px 的阅读栏居中，播放器向两侧伸出到 1180px。 */
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --good: #15803d; --bad: #c2410c;
+    --c14: #3f789e; --cmega: #a1309b;
+    --sans: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, "Courier New", monospace;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --good: #4ade80; --bad: #fb923c;
+      --c14: #7fb3d6; --cmega: #dc8fd7;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.8 var(--sans); }
+
+  .doc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 760px) minmax(0, 1fr);
+         padding-block: 48px 88px;
+         padding-left: max(16px, env(safe-area-inset-left, 0px));
+         padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .doc > * { grid-column: 2; margin: 0; min-width: 0; }
+  .doc > .wide { grid-column: 1 / -1; width: min(1180px, 100%); justify-self: center; }
+  .eyebrow { font: 600 13px/1.4 var(--mono); color: var(--muted); letter-spacing: .04em; }
+  h1 { font-size: 32px; line-height: 1.25; margin-top: 10px; text-wrap: balance; }
+  .doc > .lead { font-size: 18px; margin-top: 16px; }
+  .doc > .stamp { font-size: 13.5px; color: var(--muted); margin-top: 10px; }
+  .doc > h2 { font-size: 23px; line-height: 1.35; margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); }
+  .doc > p { margin-top: 14px; }
+  .doc > ul { margin-top: 10px; padding-left: 1.5em; }
+  li + li { margin-top: 4px; }
+  strong { font-weight: 650; }
+  code { font: .88em var(--mono); background: var(--chip); padding: 1px 6px; border-radius: 5px; white-space: nowrap; }
+  .doc > pre { margin-top: 14px; padding: 14px 18px; background: var(--card); border: 1px solid var(--line);
+               border-radius: 10px; overflow-x: auto; font: 13.5px/1.7 var(--mono); }
+  pre code { background: none; padding: 0; font: inherit; white-space: pre; }
+  .good { color: var(--good); font-weight: 650; }
+  .bad { color: var(--bad); font-weight: 650; }
+
+  /* ---------- 播放器 ---------- */
+  .player { margin-top: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; }
+  .group { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .group > .k { font-size: 13px; color: var(--muted); margin-right: 2px; }
+  .seg button, .btn { border: 1px solid var(--line); background: var(--chip); color: var(--text); border-radius: 999px;
+                      padding: 4px 13px; font: inherit; font-size: 14px; line-height: 1.6; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  select { font: inherit; font-size: 14px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); color: inherit; }
+  label.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; cursor: pointer; }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .stage { position: relative; margin-top: 14px; aspect-ratio: 832 / 480; background: #000; border-radius: 10px;
+           overflow: hidden; touch-action: none; user-select: none; }
+  .cell { position: absolute; inset: 0; overflow: hidden; }
+  .cell video { display: block; width: 100%; height: 100%; object-fit: contain; transform-origin: 49.4% 49.8%;
+                transition: transform .25s ease; }
+  .zoom .cell video { transform: scale(2.4); }
+  @media (prefers-reduced-motion: reduce) { .cell video { transition: none; } }
+  .tag { position: absolute; top: 10px; z-index: 5; padding: 2px 10px; border-radius: 6px; font-size: 13.5px; font-weight: 600;
+         color: #fff; background: rgba(0, 0, 0, .62); pointer-events: none; white-space: nowrap; }
+  .tag.left { left: 10px; } .tag.right { right: 10px; }
+  .divider { position: absolute; top: 0; bottom: 0; z-index: 4; width: 2px; margin-left: -1px; background: #fff;
+             box-shadow: 0 0 0 1px rgba(0, 0, 0, .35); pointer-events: none; }
+  .divider::after { content: "◀ ▶"; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+                    padding: 4px 8px; border-radius: 999px; background: #fff; color: #111; font-size: 11px; white-space: nowrap; }
+  /* 三栏并排 */
+  .stage.side { aspect-ratio: auto; background: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .stage.side .cell { position: relative; inset: auto; aspect-ratio: 832 / 480; border-radius: 8px; background: #000; }
+  .stage.side .divider { display: none; }
+  @media (max-width: 700px) { .stage.side { grid-template-columns: minmax(0, 1fr); } }
+
+  .transport { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  .transport input[type=range] { flex: 1 1 240px; accent-color: var(--accent); }
+  .time { font: 13px/1.4 var(--mono); color: var(--muted); min-width: 150px; }
+  .hint { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .verdict { margin-top: 12px; padding: 10px 14px; border-radius: 10px; background: var(--chip); font-size: 14.5px; line-height: 1.7; }
+  .verdict b { font-weight: 650; }
+
+  .tablewrap { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.7; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  tr:last-child td { border-bottom: 0; }
+  th { font-size: 13px; font-weight: 600; color: var(--muted); }
+  td.num { font-family: var(--mono); white-space: nowrap; }
+  th.nw, td.nw { white-space: nowrap; }
+  .doc > figure { margin-top: 24px; }
+  .frame { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .frame img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 6px; }
+  figcaption { max-width: 760px; margin: 10px auto 0; font-size: 14px; line-height: 1.75; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <p class="eyebrow">视频换装 · 模型对比</p>
+  <h1>Wan2.2 Mega v12 和 Wan2.1 VACE 14B 换装对比</h1>
+  <p class="lead">同一段视频、同一句描述、同一套识别和贴回流程，只换生成用的模型。两个种子里，Mega 两次都把衬衫画对了，画面稳定；14B 一次画得很好，一次画成了敞开的衬衫、格子还在闪。代价是 Mega 每次慢约 1 分钟。</p>
+  <p class="stamp">2026-12-19 · RTX 4090 Laptop（16GB）· ComfyUI v0.48.0 · 测试视频 <code>man_white_tshirt_audio_30fps.mov</code>（虚构人物，用 VACE 生成）· 换掉的衣物 <code>t-shirt</code> · 描述 “a buttoned-up short-sleeve red and black buffalo plaid flannel shirt” · 480p（832×480）· 81 帧 · 识别阈值 0.5 · 蒙版外扩 12</p>
+
+  <section class="player wide" aria-label="对比播放器">
+    <div class="bar">
+      <div class="group seg" role="group" aria-label="种子">
+        <span class="k">种子</span>
+        <button type="button" data-seed="42" aria-pressed="true">42</button>
+        <button type="button" data-seed="7" aria-pressed="false">7</button>
+      </div>
+      <div class="group seg" role="group" aria-label="对比方式">
+        <span class="k">看法</span>
+        <button type="button" data-mode="wipe" aria-pressed="true">滑动对比</button>
+        <button type="button" data-mode="flip" aria-pressed="false">来回切换</button>
+        <button type="button" data-mode="side" aria-pressed="false">三栏并排</button>
+      </div>
+      <div class="group" id="wipeOpts">
+        <span class="k">左</span>
+        <select id="left" aria-label="左边"><option value="clip">原视频</option><option value="14b" selected>VACE 14B</option><option value="mega">Mega v12</option></select>
+        <span class="k">右</span>
+        <select id="right" aria-label="右边"><option value="clip">原视频</option><option value="14b">VACE 14B</option><option value="mega" selected>Mega v12</option></select>
+      </div>
+      <div class="group seg" id="flipOpts" role="group" aria-label="显示哪一个" hidden>
+        <button type="button" data-show="clip" aria-pressed="false">1 原视频</button>
+        <button type="button" data-show="14b" aria-pressed="true">2 VACE 14B</button>
+        <button type="button" data-show="mega" aria-pressed="false">3 Mega v12</button>
+        <label class="chk"><input type="checkbox" id="auto"> 14B 和 Mega 自动来回闪</label>
+      </div>
+      <label class="chk"><input type="checkbox" id="zoom"> 放大衣服</label>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="cell" data-key="clip"><video muted playsinline loop preload="auto"></video><span class="tag left"></span></div>
+      <div class="cell" data-key="14b"><video muted playsinline loop preload="auto"></video><span class="tag left"></span></div>
+      <div class="cell" data-key="mega"><video muted playsinline loop preload="auto"></video><span class="tag left"></span></div>
+      <div class="divider" id="divider"></div>
+    </div>
+
+    <div class="transport">
+      <button type="button" class="btn" id="play">暂停</button>
+      <button type="button" class="btn" id="prev" aria-label="上一帧">◀ 帧</button>
+      <button type="button" class="btn" id="next" aria-label="下一帧">帧 ▶</button>
+      <button type="button" class="btn" id="speed">1×</button>
+      <input type="range" id="seek" min="0" max="5.0625" step="0.0625" value="0" aria-label="播放位置">
+      <span class="time" id="time">0.00 s · 第 0 帧</span>
+    </div>
+    <p class="hint">快捷键：空格 播放 / 暂停，← → 逐帧，1 / 2 / 3 切到原视频 / 14B / Mega。滑动对比时可以直接在画面上拖动分界线。三段视频同步播放，衣服以外的画面是原视频贴回来的，所以只有衬衫会不一样。</p>
+    <div class="verdict" id="verdict"></div>
+  </section>
+
+  <h2>结果</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th class="nw">种子</th><th class="nw">模型</th><th>画得对不对</th><th class="num">衣服区闪烁</th><th class="num">生成用时</th></tr></thead>
+      <tbody>
+        <tr><td rowspan="2">42</td><td class="nw">VACE 14B（6 步）</td><td><span class="bad">不对</span>：敞开的红色苏格兰格衬衫套在白 T 恤外面，格子不是描述里的红黑大方格</td><td class="num">17.72</td><td class="num">245 秒</td></tr>
+        <tr><td class="nw">Mega v12（4 步）</td><td><span class="good">对</span>：扣好的红黑大方格，带胸袋</td><td class="num">8.71</td><td class="num">309 秒*</td></tr>
+        <tr><td rowspan="2">7</td><td class="nw">VACE 14B（6 步）</td><td><span class="good">对</span>：扣好的红黑大方格，纽扣清楚</td><td class="num">9.17</td><td class="num">230 秒</td></tr>
+        <tr><td class="nw">Mega v12（4 步）</td><td><span class="good">基本对</span>：红黑大方格，领口露出一点白 T 恤</td><td class="num">9.44</td><td class="num">282 秒</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <ul>
+    <li><strong>衣服区闪烁</strong>：衣服区域里相邻两帧的平均像素变化（0–255），越低越稳。人本身在走路，原视频是 <strong>9.20</strong>；接近这个数就说明新衣服没有额外闪动。14B 种子 42 是原视频的 1.9 倍，播放时能看到格子在“沸腾”。</li>
+    <li><strong>生成用时</strong>：只算生成这一段，包括把模型加载进显存，不含识别（约 36–39 秒）。*种子 42 的 Mega 有一步偶然卡了 3 分多钟，换种子重跑没再出现。</li>
+    <li><strong>为什么 Mega 反而慢</strong>：作者推荐的采样器 <code>dpmpp_sde</code> 每步要算两次，4 步实际算 7 次；14B 的 <code>uni_pc</code> 6 步算 6 次，加上 Mega 首步要初始化模型，所以总体慢约 1 分钟。</li>
+    <li><strong>只比了两个种子</strong>，样本不多。12-13 那次用别的种子跑 14B，也画对了，所以 14B 不是不行，而是看运气；Mega 两次都没跑偏。</li>
+  </ul>
+  <figure>
+    <div class="frame"><img src="../examples/vswap/mega_vs_14b.jpg" alt="局部放大对比：每组从左到右是原视频、VACE 14B、Mega v12，上下两行是第 1 秒和第 4 秒" loading="lazy"></div>
+    <figcaption><b>局部放大。</b>上面一组是种子 42，下面一组是种子 7；每组从左到右是原视频、VACE 14B、Mega v12，上下两行是第 1 秒和第 4 秒。</figcaption>
+  </figure>
+
+  <h2>怎么替换的</h2>
+  <p>视频换装的流程分四段：识别衣服（SAM3）→ 衣服区域涂灰做成 VACE 的控制视频 → VACE 生成 → 按蒙版贴回原视频。Mega 的底座就是 Wan2.2 版的 VACE，吃的是同一种输入（涂灰的视频 + 蒙版），所以只要换掉“加载模型”和“采样设置”两处，其余一个节点都不用动。</p>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>环节</th><th>VACE 14B</th><th>Mega v12</th></tr></thead>
+      <tbody>
+        <tr><td>识别、涂灰、VACE 条件（<code>WanVaceToVideo</code>）、解码、贴回、配原声音</td><td colspan="2">完全一样</td></tr>
+        <tr><td>加载模型</td><td>4 个节点：<code>UNETLoader</code>（34.7GB，转 fp8）→ <code>LoraLoaderModelOnly</code>（CausVid 加速 0.3），另外 <code>CLIPLoader</code>（umt5）和 <code>VAELoader</code></td><td>1 个节点：<code>CheckpointLoaderSimple</code>（23GB），模型、文本编码器、VAE 三个输出都从这一个文件来，加速 LoRA 已经合并在里面</td></tr>
+        <tr><td>采样</td><td>6 步，<code>uni_pc / simple</code>，shift 5，cfg 1</td><td>4 步，<code>dpmpp_sde / beta</code>，shift 8，cfg 1（作者推荐）</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>代码里的分叉在 <code>demos/vswap.py</code> 的 <code>build_nodes()</code>：</p>
+  <pre><code>if m.get("ckpt"):   # 一体化 checkpoint
+    cs.node(n, "10", "CheckpointLoaderSimple", ..., ckpt_name=m["ckpt"])
+    model, clip, vae = ["10", 0], ["10", 1], ["10", 2]
+else:               # Wan2.1 VACE 14B / 1.3B：原来的四个节点
+    cs.node(n, "10", "UNETLoader", ...)
+    cs.node(n, "11", "LoraLoaderModelOnly", ...)
+    cs.node(n, "13", "CLIPLoader", ...)
+    cs.node(n, "14", "VAELoader", ...)
+    model, clip, vae = ["11", 0], ["13", 0], ["14", 0]
+# 后面的文本编码、WanVaceToVideo、KSampler、VAEDecode 都只接 model / clip / vae，两种模型共用</code></pre>
+  <p>改动的文件：</p>
+  <ul>
+    <li><code>demos/vswap.py</code>：模型表 <code>MODELS</code> 加了 <code>"mega"</code> 并放在第一个（第一个就是页面默认）；每个模型单独写采样器和调度器；<code>required()</code> 对一体化模型只检查它这一个文件；<code>build_nodes()</code> 按上面那样分叉。</li>
+    <li><code>demos/web/vswap.html</code>：标题、说明和 720p 的提示。模型按钮是按 <code>MODELS</code> 自动生成的，页面布局不用改。</li>
+    <li>README 的视频换装一节、<code>html/video-swap.html</code>（行号、模型说明、速度表），新增本页和 <code>examples/vswap/mega_vs_14b.jpg</code>。</li>
+  </ul>
+  <p>页面上三个模型都能选：默认 Wan2.2 Mega v12，另外还有 VACE 14B 和 VACE 1.3B。原始结果在 <code>outputs/vswap_test/compare_mega/</code>（种子 42）和 <code>compare_mega_seed7/</code>（种子 7）里。</p>
+</main>
+
+<script>
+const SRC = {
+  clip: 'videos/vswap-clip.mp4',
+  42: { '14b': 'videos/vswap-seed42-14b.mp4', mega: 'videos/vswap-seed42-mega.mp4' },
+  7: { '14b': 'videos/vswap-seed7-14b.mp4', mega: 'videos/vswap-seed7-mega.mp4' },
+};
+const NAMES = { clip: '原视频', '14b': 'Wan2.1 VACE 14B', mega: 'Wan2.2 Mega v12' };
+const VERDICT = {
+  42: '<b>种子 42：</b>14B 把描述理解错了，画成敞开的红色苏格兰格衬衫，里面露出白 T 恤，格子还在闪；Mega 画出扣好的红黑大方格、带胸袋，前后帧很稳。',
+  7: '<b>种子 7：</b>两个都画对了。14B 纽扣清楚，整件扣好；Mega 领口露出一点白 T 恤。两者画面都很稳。',
+};
+const FPS = 16;
+const $ = (id) => document.getElementById(id);
+const cells = Object.fromEntries([...document.querySelectorAll('.cell')].map((c) => [c.dataset.key, c]));
+const vids = Object.fromEntries(Object.entries(cells).map(([k, c]) => [k, c.querySelector('video')]));
+const all = Object.values(vids);
+const master = vids.clip;
+const state = { seed: '42', mode: 'wipe', left: '14b', right: 'mega', show: '14b', split: 50, playing: true, rate: 1 };
+let autoTimer = null;
+
+function setPressed(selector, attr, value) {
+  for (const b of document.querySelectorAll(selector)) b.setAttribute('aria-pressed', String(b.dataset[attr] === value));
+}
+
+// ---------- 播放同步：以原视频为准，其他两段偏差超过一帧就对齐 ----------
+function syncAll(force) {
+  for (const v of all) {
+    if (v === master) continue;
+    if (force || Math.abs(v.currentTime - master.currentTime) > 1 / FPS) v.currentTime = master.currentTime;
+  }
+}
+function tick() {
+  if (state.playing) syncAll(false);
+  const t = master.currentTime || 0;
+  if (document.activeElement !== $('seek')) $('seek').value = t;
+  $('time').textContent = `${t.toFixed(2)} s · 第 ${Math.min(Math.floor(t * FPS + 1e-6), 80)} 帧`;
+  requestAnimationFrame(tick);
+}
+function play() { state.playing = true; all.forEach((v) => v.play().catch(() => {})); $('play').textContent = '暂停'; }
+function pause() { state.playing = false; all.forEach((v) => v.pause()); syncAll(true); $('play').textContent = '播放'; }
+function seek(t) {
+  pause();
+  const end = (master.duration || 5.06) - 1 / FPS;
+  all.forEach((v) => { v.currentTime = Math.min(Math.max(t, 0), end); });
+}
+$('play').addEventListener('click', () => (state.playing ? pause() : play()));
+$('prev').addEventListener('click', () => seek(master.currentTime - 1 / FPS));
+$('next').addEventListener('click', () => seek(master.currentTime + 1 / FPS));
+$('seek').addEventListener('input', (e) => seek(Number(e.target.value)));
+$('speed').addEventListener('click', () => {
+  state.rate = state.rate === 1 ? 0.5 : state.rate === 0.5 ? 0.25 : 1;
+  all.forEach((v) => { v.playbackRate = state.rate; });
+  $('speed').textContent = `${state.rate}×`;
+});
+
+// ---------- 种子 ----------
+function loadSeed(seed) {
+  state.seed = seed;
+  setPressed('[data-seed]', 'seed', seed);
+  const t = master.currentTime || 0;
+  const wasPlaying = state.playing;
+  let pending = 0;
+  for (const key of ['14b', 'mega']) {
+    const v = vids[key];
+    pending += 1;
+    v.addEventListener('loadeddata', function done() {
+      v.removeEventListener('loadeddata', done);
+      v.currentTime = t;
+      v.playbackRate = state.rate;
+      if (--pending === 0) { syncAll(true); if (wasPlaying) play(); }
+    });
+    v.src = SRC[seed][key];
+  }
+  $('verdict').innerHTML = VERDICT[seed];
+}
+document.querySelectorAll('[data-seed]').forEach((b) => b.addEventListener('click', () => loadSeed(b.dataset.seed)));
+
+// ---------- 看法 ----------
+function render() {
+  const { mode } = state;
+  $('stage').classList.toggle('side', mode === 'side');
+  $('wipeOpts').hidden = mode !== 'wipe';
+  $('flipOpts').hidden = mode !== 'flip';
+  $('divider').hidden = mode !== 'wipe' || state.left === state.right;
+  for (const [key, cell] of Object.entries(cells)) {
+    const tag = cell.querySelector('.tag');
+    cell.style.clipPath = '';
+    cell.style.zIndex = '';
+    cell.hidden = false;
+    tag.className = 'tag left';
+    tag.textContent = NAMES[key];
+    if (mode === 'wipe') {
+      if (key === state.left) { cell.style.zIndex = 1; }
+      else if (key === state.right) {
+        cell.style.zIndex = 2;
+        cell.style.clipPath = `inset(0 0 0 ${state.split}%)`;
+        tag.className = 'tag right';
+      } else cell.hidden = true;
+    } else if (mode === 'flip') {
+      cell.hidden = key !== state.show;
+    }
+  }
+  $('divider').style.left = `${state.split}%`;
+  setPressed('[data-mode]', 'mode', mode);
+  setPressed('[data-show]', 'show', state.show);
+}
+document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => {
+  state.mode = b.dataset.mode;
+  if (state.mode !== 'flip') stopAuto();
+  render();
+}));
+$('left').addEventListener('change', (e) => { state.left = e.target.value; render(); });
+$('right').addEventListener('change', (e) => { state.right = e.target.value; render(); });
+function show(key) { state.show = key; render(); }
+document.querySelectorAll('[data-show]').forEach((b) => b.addEventListener('click', () => { stopAuto(); show(b.dataset.show); }));
+function stopAuto() { clearInterval(autoTimer); autoTimer = null; $('auto').checked = false; }
+$('auto').addEventListener('change', (e) => {
+  clearInterval(autoTimer);
+  autoTimer = e.target.checked ? setInterval(() => show(state.show === 'mega' ? '14b' : 'mega'), 800) : null;
+});
+$('zoom').addEventListener('change', (e) => $('stage').classList.toggle('zoom', e.target.checked));
+
+// 在画面上拖动分界线
+let dragging = false;
+function moveSplit(e) {
+  const r = $('stage').getBoundingClientRect();
+  state.split = Math.min(Math.max(((e.clientX - r.left) / r.width) * 100, 0), 100);
+  render();
+}
+$('stage').addEventListener('pointerdown', (e) => {
+  if (state.mode !== 'wipe') return;
+  dragging = true;
+  $('stage').setPointerCapture(e.pointerId);
+  moveSplit(e);
+});
+$('stage').addEventListener('pointermove', (e) => { if (dragging) moveSplit(e); });
+$('stage').addEventListener('pointerup', () => { dragging = false; });
+
+// 快捷键
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('select, input[type=range]')) return;
+  if (e.key === ' ') { e.preventDefault(); state.playing ? pause() : play(); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); seek(master.currentTime - 1 / FPS); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); seek(master.currentTime + 1 / FPS); }
+  else if (['1', '2', '3'].includes(e.key)) {
+    stopAuto();
+    state.mode = 'flip';
+    show({ 1: 'clip', 2: '14b', 3: 'mega' }[e.key]);
+  }
+});
+
+// ---------- 开始 ----------
+master.src = SRC.clip;
+master.addEventListener('loadedmetadata', () => { $('seek').max = master.duration; });
+loadSeed('42');
+render();
+play();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

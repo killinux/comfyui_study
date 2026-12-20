@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>视频换装 · Wan2.1 VACE</title>
+<title>视频换装 · Wan VACE</title>
 <link rel="icon" href="data:,">
 <style>
   :root {
@@ -95,11 +95,12 @@
   <a href="/fill/">局部重绘 · OneReward</a>
   <a href="/swap/">换装 · FLUX.1 Fill</a>
   <a href="/vswap/" aria-current="page">视频换装 · Wan VACE</a>
+  <a href="/i2v/">图生视频 · Wan2.2</a>
   <a href="/t2i/">文生图 · FLUX.1</a>
 </nav>
 <header>
   <h1>视频换装</h1>
-  <p>上传一段人物视频，选要换的衣物，写新衣服的描述。SAM3 在每一帧里跟踪这件衣服，Wan2.1 VACE 只重画衣服区域，人、动作和背景保持原样。一次处理最多 5 秒。</p>
+  <p>上传一段人物视频，选要换的衣物，写新衣服的描述。SAM3 在每一帧里跟踪这件衣服，VACE 视频模型（默认 Wan2.2 Mega v12）只重画衣服区域，人、动作和背景保持原样。一次处理最多 5 秒。</p>
 </header>
 <main>
   <form class="card" id="form">
@@ -156,7 +157,7 @@
         <label>识别阈值<input type="number" id="threshold" value="0.5" min="0.05" max="0.95" step="0.05"></label>
         <label>蒙版外扩（像素）<input type="number" id="grow" value="12" min="0" max="64"></label>
       </div>
-      <p class="note">视频会先转成每秒 16 帧（Wan 训练用的帧率）、约 480p 再处理，结果也是这个规格，配原来的声音。720p 只有 14B 能选，慢很多。</p>
+      <p class="note">视频会先转成每秒 16 帧（Wan 训练用的帧率）、约 480p 再处理，结果也是这个规格，配原来的声音。720p 只有 14B 和 Mega 能选，慢很多。</p>
     </details>
 
     <div class="actions">

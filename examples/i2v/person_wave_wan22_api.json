@@ -1,0 +1,271 @@
+{
+ "1": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "高噪模型：前半段，定构图和动作"
+  }
+ },
+ "12": {
+  "class_type": "UNETLoader",
+  "inputs": {
+   "unet_name": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+   "weight_dtype": "default"
+  },
+  "_meta": {
+   "title": "低噪模型：后半段，补细节"
+  }
+ },
+ "13": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "1",
+    0
+   ],
+   "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+   "strength_model": 1.0
+  },
+  "_meta": {
+   "title": "4 步加速 LoRA（高噪）"
+  }
+ },
+ "14": {
+  "class_type": "LoraLoaderModelOnly",
+  "inputs": {
+   "model": [
+    "12",
+    0
+   ],
+   "lora_name": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+   "strength_model": 1.0
+  },
+  "_meta": {
+   "title": "4 步加速 LoRA（低噪）"
+  }
+ },
+ "2": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "13",
+    0
+   ],
+   "shift": 5.0
+  },
+  "_meta": {
+   "title": "采样偏移 shift（高噪）"
+  }
+ },
+ "15": {
+  "class_type": "ModelSamplingSD3",
+  "inputs": {
+   "model": [
+    "14",
+    0
+   ],
+   "shift": 5.0
+  },
+  "_meta": {
+   "title": "采样偏移 shift（低噪）"
+  }
+ },
+ "16": {
+  "class_type": "CLIPLoader",
+  "inputs": {
+   "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+   "type": "wan",
+   "device": "default"
+  },
+  "_meta": {
+   "title": "文本编码器 umt5"
+  }
+ },
+ "17": {
+  "class_type": "VAELoader",
+  "inputs": {
+   "vae_name": "wan_2.1_vae.safetensors"
+  },
+  "_meta": {
+   "title": "Wan VAE"
+  }
+ },
+ "3": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "16",
+    0
+   ],
+   "text": "The young man smiles warmly, raises his right hand and waves at the camera."
+  },
+  "_meta": {
+   "title": "描述：谁、做什么动作、镜头怎么动"
+  }
+ },
+ "4": {
+  "class_type": "CLIPTextEncode",
+  "inputs": {
+   "clip": [
+    "16",
+    0
+   ],
+   "text": ""
+  },
+  "_meta": {
+   "title": "反向描述（cfg 1 时不起作用）"
+  }
+ },
+ "5": {
+  "class_type": "LoadImage",
+  "inputs": {
+   "image": "cs_96e9734beda4.png"
+  },
+  "_meta": {
+   "title": "起始帧"
+  }
+ },
+ "7": {
+  "class_type": "WanImageToVideo",
+  "inputs": {
+   "positive": [
+    "3",
+    0
+   ],
+   "negative": [
+    "4",
+    0
+   ],
+   "vae": [
+    "17",
+    0
+   ],
+   "width": 512,
+   "height": 752,
+   "length": 81,
+   "batch_size": 1,
+   "start_image": [
+    "5",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "起始帧编码进条件，后面的帧由模型生成"
+  }
+ },
+ "8": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "2",
+    0
+   ],
+   "latent_image": [
+    "7",
+    2
+   ],
+   "add_noise": "enable",
+   "start_at_step": 0,
+   "end_at_step": 2,
+   "return_with_leftover_noise": "enable",
+   "positive": [
+    "7",
+    0
+   ],
+   "negative": [
+    "7",
+    1
+   ],
+   "noise_seed": 42,
+   "steps": 4,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple"
+  },
+  "_meta": {
+   "title": "高噪模型：第 0–2 步"
+  }
+ },
+ "18": {
+  "class_type": "KSamplerAdvanced",
+  "inputs": {
+   "model": [
+    "15",
+    0
+   ],
+   "latent_image": [
+    "8",
+    0
+   ],
+   "add_noise": "disable",
+   "start_at_step": 2,
+   "end_at_step": 10000,
+   "return_with_leftover_noise": "disable",
+   "positive": [
+    "7",
+    0
+   ],
+   "negative": [
+    "7",
+    1
+   ],
+   "noise_seed": 42,
+   "steps": 4,
+   "cfg": 1.0,
+   "sampler_name": "euler",
+   "scheduler": "simple"
+  },
+  "_meta": {
+   "title": "低噪模型：第 2–4 步"
+  }
+ },
+ "9": {
+  "class_type": "VAEDecode",
+  "inputs": {
+   "samples": [
+    "18",
+    0
+   ],
+   "vae": [
+    "17",
+    0
+   ]
+  },
+  "_meta": {
+   "title": "解码"
+  }
+ },
+ "10": {
+  "class_type": "CreateVideo",
+  "inputs": {
+   "images": [
+    "9",
+    0
+   ],
+   "fps": 16
+  },
+  "_meta": {
+   "title": "合成视频（16 帧/秒）"
+  }
+ },
+ "11": {
+  "class_type": "SaveVideo",
+  "inputs": {
+   "video": [
+    "10",
+    0
+   ],
+   "filename_prefix": "i2v/i2v",
+   "format": "mp4",
+   "format.codec": "h264",
+   "format.codec.encoding": "re-encode",
+   "format.codec.encoding.crf": 16.0
+  },
+  "_meta": {
+   "title": "保存 mp4"
+  }
+ }
+}
