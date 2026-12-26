@@ -1,0 +1,303 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图生视频 · LTX-2.5</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #ffffff; --text: #1d2129; --muted: #6b7280; --line: #e3e5ea;
+    --accent: #4f46e5; --accent-text: #ffffff; --chip: #eef0f4; --danger: #c2410c; --ok: #15803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317; --card: #1b1d23; --text: #e8e9ec; --muted: #9aa0ab; --line: #2c2f37;
+      --accent: #818cf8; --accent-text: #0f1020; --chip: #262932; --danger: #fb923c; --ok: #4ade80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.6 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .tabs { max-width: 1200px; margin: 0 auto; padding: 16px 20px 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .tabs a { padding: 5px 14px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted);
+            text-decoration: none; font-size: 14px; }
+  .tabs a:hover { color: var(--text); }
+  .tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  header { max-width: 1200px; margin: 0 auto; padding: 18px 20px 8px; }
+  h1 { margin: 0 0 4px; font-size: 24px; }
+  header p { margin: 0; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; display: grid; gap: 20px;
+         grid-template-columns: 400px minmax(0, 1fr); align-items: start; }
+  @media (max-width: 900px) { main { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
+  .label { display: block; font-weight: 600; margin: 16px 0 8px; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 220px;
+          border: 2px dashed var(--line); border-radius: 10px; cursor: pointer; overflow: hidden; color: var(--muted);
+          text-align: center; padding: 8px; }
+  .drop.over { border-color: var(--accent); }
+  .drop img { max-width: 100%; max-height: 340px; border-radius: 6px; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  .row label { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+  .row input[type=number] { width: 80px; }   /* 比下面通用的 input[type=number]（全宽）更具体，才不会被覆盖 */
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
+                  padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chips button.on { border-color: var(--accent); color: var(--accent); }
+  input[type=text], input[type=number], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
+       border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
+  #prompt + .chips { margin-top: 8px; }
+  textarea { resize: vertical; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .grid2 label { font-size: 13px; color: var(--muted); min-width: 0; }
+  .actions { display: flex; gap: 10px; margin-top: 20px; }
+  .actions button { flex: 1; padding: 10px; border-radius: 8px; font: inherit; font-weight: 600; cursor: pointer;
+                    border: 1px solid var(--accent); background: var(--accent); color: var(--accent-text); }
+  .actions button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible,
+  .tabs a:focus-visible, .drop:focus-within, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
+  .hint { margin: 8px 0 0; font-size: 12.5px; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .status.error { color: var(--danger); white-space: pre-line; }
+  .status.done { color: var(--ok); }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--accent);
+             border-radius: 50%; animation: spin 1s linear infinite; flex: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+  .empty { color: var(--muted); text-align: center; padding: 80px 0; }
+  #player { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; background: #000; }
+  .strip { display: block; margin-top: 12px; text-decoration: none; }
+  .strip img { display: block; width: 100%; border-radius: 6px; }
+  .strip span { display: block; font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .meta { font-size: 13px; color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
+  .meta p { margin: 0 0 6px; }
+  .downloads { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .downloads a { padding: 6px 14px; border-radius: 8px; background: var(--accent); color: var(--accent-text);
+                 text-decoration: none; font-weight: 600; }
+  .downloads a.plain { background: var(--chip); color: var(--text); font-weight: 400; }
+  .history { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+  .history h2 { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<nav class="tabs" aria-label="Demo">
+  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
+  <a href="/fill/">局部重绘 · OneReward</a>
+  <a href="/swap/">换装 · FLUX.1 Fill</a>
+  <a href="/vswap/">视频换装 · Wan VACE</a>
+  <a href="/i2v/">图生视频 · Wan2.2</a>
+  <a href="/ltx/" aria-current="page">图生视频 · LTX-2.5</a>
+  <a href="/t2i/">文生图 · FLUX.1</a>
+</nav>
+<header>
+  <h1>图生视频 · LTX-2.5</h1>
+  <p>上传一张图当视频的第一帧，写一句话描述接下来的动作和声音，生成一段最长 5 秒、带声音的视频。用的是 Lightricks 官方的 LTX-2.5，画面和声音一起生成。</p>
+</header>
+<main>
+  <form class="card" id="form">
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/bmp" hidden>
+      <img id="preview" alt="选好的图片" hidden>
+      <span id="dropHint">点击选择，或把图片拖到这里<br><small>png / jpg / webp；主体清楚的图效果最好，视频的画面比例跟着图片走</small></span>
+    </label>
+    <p class="hint" id="modelHint" hidden></p>
+
+    <label class="label" for="prompt">描述：动作、镜头和声音（建议用英文）</label>
+    <textarea id="prompt" rows="4" placeholder="The man smiles warmly, raises his right hand and waves at the camera. Quiet street ambience."></textarea>
+    <div class="chips" id="presets">
+      <button type="button" data-v="The person smiles warmly, raises one hand and waves at the camera. The camera stays still. Quiet street ambience.">微笑挥手</button>
+      <button type="button" data-v="The person walks slowly toward the camera while the camera tracks backward at the same speed. Footsteps on the pavement.">走向镜头</button>
+      <button type="button" data-v="The person slowly turns their head to the side, then looks back at the camera and smiles. Soft wind.">转头再看回来</button>
+      <button type="button" data-v="A gentle breeze moves the hair and clothes, the person blinks and breathes naturally. Soft wind.">微风轻拂</button>
+      <button type="button" data-v="The camera slowly pushes in toward the subject, with subtle natural movement. Quiet ambience.">镜头推近</button>
+      <button type="button" data-v="Clouds drift slowly across the sky and the trees sway gently in the wind. Birds chirping in the distance.">风景：云动树摇</button>
+    </div>
+    <p class="note">官方模板默认会自动扩写描述，这里没有接，所以请自己写具体一点：谁、做什么动作、镜头怎么动、有什么声音。</p>
+
+    <div class="row">
+      <label>视频长度 <input type="number" id="seconds" value="5" min="1" max="5" step="0.5"> 秒</label>
+    </div>
+
+    <details>
+      <summary>高级设置</summary>
+      <div class="grid2">
+        <label>随机种子（留空随机）<input type="number" id="seed" min="0"></label>
+        <label>分辨率<select id="resolution"><option value="720p">720p（默认，约 1 分半）</option><option value="480p">480p（约 1 分钟）</option></select></label>
+      </div>
+      <p class="note">宽高按图片比例算，取 64 的倍数；每秒 24 帧。步数是固定的：先在一半宽高上跑 8 步，放大 2 倍后再跑 3 步。</p>
+    </details>
+
+    <div class="actions">
+      <button type="submit" id="go">生成视频</button>
+    </div>
+    <p class="note">只用你有权使用的图片。描述里要求裸露、脱衣、透视、内衣或性暗示，以及涉及未成年人的请求会被拒绝。</p>
+  </form>
+
+  <section class="card" id="result">
+    <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
+    <div class="empty" id="empty">结果会显示在这里。5 秒的视频约 1 分半；第一次，或者从别的页面换过来时，要先加载约 37GB 的模型，约 2 分钟。</div>
+    <div id="shot" hidden>
+      <video id="player" controls loop playsinline></video>
+      <a class="strip" id="strip" target="_blank" rel="noopener">
+        <img id="frames" alt="原图和视频抽帧">
+        <span>左起是原图，后面是从视频里均匀抽的 6 帧，点开看大图</span>
+      </a>
+      <div class="meta" id="meta"></div>
+    </div>
+    <div class="history" id="history" hidden>
+      <h2>这次打开页面后的结果</h2>
+      <div class="chips" id="historyList"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let file = null;
+let ready = false;
+const results = [];   // 这次打开页面后的结果（文件都在 outputs\ltx_demo\ 里）
+
+// ---------- 选图片 ----------
+function setFile(f) {
+  if (!f || !(f.type.startsWith('image/') || /\.(png|jpe?g|webp|bmp)$/i.test(f.name))) return;
+  file = f;
+  const img = $('preview');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(f);
+  img.hidden = false;
+  $('dropHint').hidden = true;
+}
+$('file').addEventListener('change', (e) => setFile(e.target.files[0]));
+const drop = $('drop');
+for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); });
+for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
+drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
+
+$('presets').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) $('prompt').value = b.dataset.v;
+});
+
+// ---------- 模型文件齐不齐 ----------
+async function loadInfo() {
+  try {
+    const info = await (await fetch('api/info')).json();
+    ready = info.ready;
+    if (info.problem) showStatus(info.problem, 'error');
+    $('modelHint').textContent = info.hint ? `${info.hint}\n下载完刷新本页即可。` : '';
+    $('modelHint').hidden = !info.hint;
+  } catch {
+    showStatus('连不上 Demo，请确认它还在运行', 'error');
+  }
+}
+
+// ---------- 提交和轮询 ----------
+function showStatus(text, kind = 'running') {
+  $('status').hidden = false;
+  $('status').className = `status ${kind === 'running' ? '' : kind}`;
+  $('spinner').hidden = kind !== 'running';
+  $('statusText').textContent = text;
+}
+
+function minutes(sec) {
+  return sec < 60 ? `${sec} 秒` : `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+}
+
+$('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!ready) return showStatus('模型还没准备好，请先按左边的提示下载', 'error');
+  if (!file) return showStatus('请先选择一张图片', 'error');
+  if (!$('prompt').value.trim()) return showStatus('请描述画面里的人或物接下来怎么动', 'error');
+  const fd = new FormData();
+  fd.append('image', file);
+  for (const id of ['prompt', 'seconds', 'seed', 'resolution']) fd.append(id, $(id).value);
+  $('go').disabled = true;
+  showStatus('上传中…');
+  try {
+    const r = await fetch('api/jobs', { method: 'POST', body: fd });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error || r.statusText);
+    history.replaceState(null, '', `#${data.id}`);   // 任务号记在地址里，刷新页面能接着看
+    poll(data.id);
+  } catch (err) {
+    $('go').disabled = false;
+    showStatus(err.message, 'error');
+  }
+});
+
+function poll(id) {
+  $('go').disabled = true;
+  const stop = (text) => {   // 任务结束或找不到了：地址里的任务号也清掉
+    $('go').disabled = false;
+    showStatus(text, 'error');
+    history.replaceState(null, '', location.pathname);
+  };
+  const tick = async () => {
+    let s;
+    try {
+      const r = await fetch(`api/jobs/${id}`);
+      if (r.status === 404) return stop('找不到这个任务了（Demo 重启过）。已经完成的结果在 outputs\\ltx_demo\\ 里');
+      s = await r.json();
+    } catch {
+      return setTimeout(tick, 3000);   // 服务一时没回应（比如正在加载模型），过一会儿再问
+    }
+    if (s.status === 'queued') {
+      showStatus(`排队中，前面还有 ${s.ahead} 个任务（各个页面共用一块显卡）`);
+    } else if (s.status === 'running') {
+      showStatus(`${s.stage}… 已用 ${minutes(s.elapsed)}`);
+    } else if (s.status === 'error') {
+      return stop(s.error);
+    } else if (s.status === 'done') {
+      $('go').disabled = false;
+      results.unshift(s);
+      showStatus(`完成，用时 ${minutes(s.elapsed)}`, 'done');
+      return show(0);
+    }
+    setTimeout(tick, 2000);
+  };
+  tick();
+}
+
+// ---------- 显示结果 ----------
+function show(i) {
+  const s = results[i];
+  $('empty').hidden = true;
+  const v = $('player');
+  if (v.dataset.src !== s.files.result) {
+    v.dataset.src = s.files.result;
+    v.src = s.files.result;
+    v.play().catch(() => {});   // 浏览器不让自动播放时，点一下播放键就行
+  }
+  $('frames').src = s.files.frames;
+  $('strip').href = s.files.frames;
+  $('meta').innerHTML = [
+    `LTX-2.5 · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 ${s.fps} 帧，带声音）· 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`,
+    `描述：${escapeHtml(s.prompt)}`,
+  ].map((t) => `<p>${t}</p>`).join('') + `<div class="downloads">
+    <a href="${s.files.result}" download="ltx_${s.seed}.mp4">下载视频</a>
+    <a class="plain" href="${s.files.frames}" download="ltx_${s.seed}_frames.jpg">下载抽帧预览图</a></div>`;
+  $('shot').hidden = false;
+
+  $('historyList').replaceChildren(...results.map((r, k) => {
+    const b = Object.assign(document.createElement('button'), {
+      type: 'button', className: k === i ? 'on' : '',
+      textContent: `${results.length - k}. ${r.prompt.length > 18 ? r.prompt.slice(0, 18) + '…' : r.prompt}` });
+    b.addEventListener('click', () => show(k));
+    return b;
+  }));
+  $('history').hidden = results.length < 2;
+}
+
+function escapeHtml(t) {
+  return t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+loadInfo();
+if (location.hash.length > 1) poll(location.hash.slice(1));   // 刷新前提交的任务，接着看
+</script>
+</body>
+</html>
