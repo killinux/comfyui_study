@@ -53,10 +53,11 @@ VAE = "wan_2.1_vae.safetensors"
 WAN_REPO = "Comfy-Org/Wan_2.1_ComfyUI_repackaged"
 MODELS = {  # 页面上可选的模型，第一个是默认
     "mega": {
-        "label": "Wan2.2 Mega v12 oho",
+        "label": "Wan2.2 Mega v12 ohooo",
         # 一体化 checkpoint（23GB）：Wan2.2 Fun VACE 14B + 已合并的加速 LoRA（rCM、lightx2v）+ umt5 + Wan VAE，
         # 用 CheckpointLoaderSimple 一次加载，不用另外加载 LoRA、文本编码器和 VAE
-        "ckpt": "wan2.2-rapid-mega-aio-v12.safetensors",
+#        "ckpt": "wan2.2-rapid-mega-aio-v12.safetensors",
+        "ckpt": "wan2.2-rapid-mega-aio-nsfw-v12.2.safetensors",       
         "lora": None,
         # 作者的推荐：4 步、cfg 1、dpmpp_sde / beta（v12 的说明），shift 8（作者的 Mega 工作流）
         "steps": 4, "cfg": 1.0, "shift": 8.0, "sampler": "dpmpp_sde", "scheduler": "beta",

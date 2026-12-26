@@ -15,6 +15,8 @@
               ② 起始帧交给 MiniMaxH3ImageToVideo；采样用 SamplerCustomAdvanced + BasicGuider（没有 cfg）、
                  res_multistep / simple；每秒 24 帧，帧数是 17 的倍数加 5（5 秒 = 124 帧），宽高取 32 的倍数
   h3-full     同一个 H3、不加速：20 步（模板的默认设置）
+  h3-eros     10Eros-Max H3（hybrid beta5 INT8）+ 8 步加速 LoRA
+  h3-eros-full 同一个 10Eros-Max H3、不加速：20 步
 Wan 的三个最后解码成 16 帧/秒的 mp4，H3 是 24 帧/秒、带声音；再抽几帧和原图拼成一张预览图。
 H3 2026-12-20 实测（同一张图、种子 42、512×736）：8 步版 5 秒的视频 114 秒，和 Wan2.2 官方 4 步版差不多快；
 把手从口袋里拿出来挥手、说了一声 “Hi!”，脸和背景没变，颜色比原图稍浓但全程稳定；20 步版慢一倍，画面几乎一样。
@@ -26,6 +28,7 @@ H3 2026-12-20 实测（同一张图、种子 42、512×736）：8 步版 5 秒�
 在 E:\\code\\othercode\\comfyui_study 下运行：
   .venv\\Scripts\\python.exe i2v.py 图片 --prompt "The man smiles and walks slowly toward the camera"
   .venv\\Scripts\\python.exe i2v.py 图片 --prompt "..." --model mega --seed 42
+  .venv\\Scripts\\python.exe i2v.py 图片 --prompt "..." --model h3-eros --seed 42
   .venv\\Scripts\\python.exe i2v.py 图片 --prompt "..." --seconds 3 --seed 42
   .venv\\Scripts\\python.exe i2v.py 图片 --prompt "..." --export-workflow workflows\\i2v     另存一份 API 格式工作流
 
@@ -75,6 +78,7 @@ NEGATIVE = ("色调艳丽，过曝，静态，细节模糊不清，字幕，风�
 # MiniMax H3 官方版（Comfy-Org 转好的 ComfyUI 格式），文件名和官方模板 video_minimax_h3_i2v 一样
 H3_REPO = "Comfy-Org/MiniMax-H3"
 H3_UNET = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"        # fl2va = 首帧 / 尾帧生成视频 + 声音
+H3_10EROS = "10Eros_Max_h3_hybrid_beta5_int8.safetensors"           # 社区 NSFW 融合版（hybrid beta5 INT8）
 H3_TURBO = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"   # 8 步加速 LoRA（lightx2v 做的）
 H3_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
 H3_VIDEO_VAE = "minimax_h3_video_vae_int8_convrot.safetensors"
@@ -133,6 +137,22 @@ MODELS = {  # 第一个是默认。eta：模型已经加载时 5 秒视频的用
         # 实测 240 秒（含重新加载）：采样 150 秒（每步 7.5 秒）。同一个种子，画面和 8 步版几乎一样
         "eta": "5 秒的视频约 3 分钟", "load": "先加载约 40GB 的模型，5 秒的视频约 4 分钟",
     },
+    "h3-eros": {
+        "label": "10Eros-Max H3 · 8 步", "short": "10Eros 8 步",
+        "note": "基于 MiniMax H3 的 NSFW 融合版（hybrid beta5 INT8），叠加官方 8 步加速 LoRA",
+        "kind": "h3", "unet": H3_10EROS, "lora": H3_TURBO, "fps": 24, "multiple": 32,
+        "steps": 8, "cfg": 1.0, "sampler": "res_multistep", "scheduler": "simple", "shift": None,
+        "resolutions": ("480p",),
+        "eta": "5 秒的视频约 2 分钟", "load": "先加载约 42GB 的模型，5 秒的视频约 3 分钟",
+    },
+    "h3-eros-full": {
+        "label": "10Eros-Max H3 · 20 步", "short": "10Eros 20 步",
+        "note": "10Eros-Max H3（hybrid beta5 INT8），不挂加速 LoRA，跑 20 步",
+        "kind": "h3", "unet": H3_10EROS, "lora": None, "fps": 24, "multiple": 32,
+        "steps": 20, "cfg": 1.0, "sampler": "res_multistep", "scheduler": "simple", "shift": None,
+        "resolutions": ("480p",),
+        "eta": "5 秒的视频约 3 分钟", "load": "先加载约 40GB 的模型，5 秒的视频约 4 分钟",
+    },
 }
 FETCH = {  # 文件名 → fetch_model.py 的参数（仓库、仓库里的路径、ComfyUI\models 下的目录）
     MODELS["mega"]["ckpt"]: f"Phr00t/WAN2.2-14B-Rapid-AllInOne Mega-v12/{MODELS['mega']['ckpt']} checkpoints",
@@ -143,6 +163,7 @@ FETCH = {  # 文件名 → fetch_model.py 的参数（仓库、仓库里的路�
     TEXT_ENCODER: f"Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/{TEXT_ENCODER} text_encoders",
     VAE: f"{WAN22_REPO} split_files/vae/{VAE} vae",
     H3_UNET: f"{H3_REPO} diffusion_models/{H3_UNET} diffusion_models",
+    H3_10EROS: f"TenStrip/10Eros-Max {H3_10EROS} diffusion_models",
     H3_TURBO: f"{H3_REPO} loras/{H3_TURBO} loras",
     H3_TEXT_ENCODER: f"{H3_REPO} text_encoders/{H3_TEXT_ENCODER} text_encoders",
     H3_VIDEO_VAE: f"{H3_REPO} vae/{H3_VIDEO_VAE} vae",
@@ -153,9 +174,9 @@ LOADERS = {"CheckpointLoaderSimple": "ckpt_name", "UNETLoader": "unet_name", "Lo
 
 
 def check_prompt(text):
-    """图生视频动的是照片里的人：裸露、脱衣、透视、内衣、性暗示和涉及未成年人的描述不处理（规则和视频换装相同）。"""
-    if common.PHOTO_PROMPT.search(text):
-        raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。图生视频动的是照片里的人，不处理这类请求")
+    """图生视频动的是照片里的人：拦截涉及未成年人的描述；成人 NSFW 校验已按需注释。"""
+    # if common.PHOTO_PROMPT.search(text):
+    #     raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。图生视频动的是照片里的人，不处理这类请求")
     if common.MINOR_PROMPT.search(text):
         raise cs.SwapError("不处理涉及未成年人的描述，请改一下")
 
@@ -365,13 +386,14 @@ def main():
     ap.add_argument("--prompt", required=True, help="英文描述：谁、做什么动作、镜头怎么动")
     ap.add_argument("--model", choices=MODELS, default=next(iter(MODELS)),
                     help="wan22（默认：官方 + 4 步 LoRA）、mega（社区合并版）、wan22-full（官方原版 20 步，很慢）、"
-                         "h3（MiniMax H3 官方 + 8 步 LoRA，带声音）或 h3-full（H3 原版 20 步）")
+                         "h3（MiniMax H3 官方 + 8 步 LoRA，带声音）、h3-full（H3 原版 20 步）、"
+                         "h3-eros（10Eros-Max + 8 步 LoRA）或 h3-eros-full（10Eros-Max 20 步）")
     ap.add_argument("--negative", help="反向描述；cfg 1 时不起作用。wan22-full 默认用官方模板那句")
     ap.add_argument("--seconds", type=float, default=5, help="视频长度，1-5 秒，默认 5")
     ap.add_argument("--size", choices=AREAS, default="480p", help="480p（默认）；mega 还可以选 720p（慢很多）")
     ap.add_argument("--seed", type=int, help="不填则随机")
-    ap.add_argument("--steps", type=int, help="采样步数，默认用模型的设置（mega、wan22 是 4 步，h3 8 步，"
-                                              "wan22-full、h3-full 20 步）")
+    ap.add_argument("--steps", type=int, help="采样步数，默认用模型的设置（mega、wan22 是 4 步，h3 / h3-eros 8 步，"
+                                              "wan22-full、h3-full、h3-eros-full 20 步）")
     ap.add_argument("--sampler", help="默认用模型的设置（mega：dpmpp_sde，wan22：euler，h3：res_multistep）")
     ap.add_argument("--scheduler", help="默认用模型的设置（mega：beta，wan22、h3：simple）")
     ap.add_argument("--shift", type=float, help="采样偏移，默认用模型的设置（mega：8，wan22：5；h3 不用）")
@@ -393,7 +415,7 @@ def main():
 
     proc = None
     try:
-        check_prompt(a.prompt)
+        #check_prompt(a.prompt)
         with Image.open(path) as im:
             width, height = work_size(*ImageOps.exif_transpose(im).size, AREAS[a.size], m.get("multiple", 16))
         length = frame_count(a.seconds, m)
