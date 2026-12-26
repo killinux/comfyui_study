@@ -10,7 +10,15 @@
               ③ VACE：控制视频只给 1 帧，WanVaceToVideo 会把后面的帧补成灰色、蒙版补成 1，也就是“这些帧由模型生成”
               ④ 4 步、cfg 1、dpmpp_sde / beta、shift 8（模型作者推荐的设置）
   wan22-full  同一对官方模型、不加速：20 步、cfg 3.5、第 10 步交接（模板的默认设置），慢很多
-最后都解码成 16 帧/秒的 mp4，再抽几帧和原图拼成一张预览图。
+  h3          MiniMax H3 官方版 + 8 步加速 LoRA（ComfyUI 官方模板 video_minimax_h3_i2v 打开 Lightning LoRA 时）
+              ① 一个模型同时生成画面和声音；文本编码器是 Qwen3-VL 32B，视频、声音各有一个 VAE
+              ② 起始帧交给 MiniMaxH3ImageToVideo；采样用 SamplerCustomAdvanced + BasicGuider（没有 cfg）、
+                 res_multistep / simple；每秒 24 帧，帧数是 17 的倍数加 5（5 秒 = 124 帧），宽高取 32 的倍数
+  h3-full     同一个 H3、不加速：20 步（模板的默认设置）
+Wan 的三个最后解码成 16 帧/秒的 mp4，H3 是 24 帧/秒、带声音；再抽几帧和原图拼成一张预览图。
+H3 2026-12-20 实测（同一张图、种子 42、512×736）：8 步版 5 秒的视频 114 秒，和 Wan2.2 官方 4 步版差不多快；
+把手从口袋里拿出来挥手、说了一声 “Hi!”，脸和背景没变，颜色比原图稍浓但全程稳定；20 步版慢一倍，画面几乎一样。
+它的权重要占约 40GB 内存；文本编码器是 nvfp4，40 系没有 FP4，ComfyUI 模拟着算，实测文本编码约 25 秒。
 2026-12-19 实测（同一张图、同一个种子、三种动作，见 html/i2v-compare.html）：官方 4 步版最快，人脸、背景和色调
 最接近原图，但镜头运动弱；Mega 动作和镜头幅度大，但画面越往后越亮、越艳，背景和人脸也会走样；原版 20 步慢 7 倍多，
 看不出比 4 步版更好。
@@ -27,6 +35,8 @@ ComfyUI 没在运行时会自动在后台启动，跑完自动关闭。描述请
   wan22  Comfy-Org/Wan_2.2_ComfyUI_Repackaged 的 I2V 高噪、低噪模型（各 13.3GB）和两个 4 步 LoRA（各 1.1GB）；
          umt5 文本编码器和 Wan VAE 和视频换装共用
   mega   Phr00t/WAN2.2-14B-Rapid-AllInOne 的 Mega-v12（23GB）
+  h3     Comfy-Org/MiniMax-H3 的主模型（int8，20GB）、8 步 LoRA（1.9GB）、文本编码器（nvfp4，15.7GB）、
+         视频 VAE（int8，2.8GB）和声音 VAE（0.6GB）
 """
 import argparse
 import json
@@ -62,6 +72,14 @@ NEGATIVE = ("色调艳丽，过曝，静态，细节模糊不清，字幕，风�
             "丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，"
             "静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走")
 
+# MiniMax H3 官方版（Comfy-Org 转好的 ComfyUI 格式），文件名和官方模板 video_minimax_h3_i2v 一样
+H3_REPO = "Comfy-Org/MiniMax-H3"
+H3_UNET = "minimax_h3_fl2va_pruned_int8_convrot.safetensors"        # fl2va = 首帧 / 尾帧生成视频 + 声音
+H3_TURBO = "minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"   # 8 步加速 LoRA（lightx2v 做的）
+H3_TEXT_ENCODER = "qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors"
+H3_VIDEO_VAE = "minimax_h3_video_vae_int8_convrot.safetensors"
+H3_AUDIO_VAE = "minimax_h3_audio_vae_fp32.safetensors"
+
 MODELS = {  # 第一个是默认。eta：模型已经加载时 5 秒视频的用时；load：要先加载模型时
     # 用时是 2026-12-19 在 RTX 4090 Laptop（16GB）上实测的：512×752、81 帧、种子 42，三种动作各一段
     "wan22": {
@@ -94,6 +112,27 @@ MODELS = {  # 第一个是默认。eta：模型已经加载时 5 秒视频的用
         # 实测 759–761 秒（含加载）：cfg 大于 1 时每步要算两次（带描述、带反向描述各一次），每步约 36 秒
         "eta": "5 秒的视频约 13 分钟", "load": "先加载两个 13GB 的模型，5 秒的视频约 13 分钟",
     },
+    # 下面是 MiniMax H3 系列（kind 为 h3，工作流见 h3_nodes()）。fps / multiple 不写时是 Wan 的 16 帧/秒、16 的倍数
+    "h3": {
+        "label": "MiniMax H3 官方 · 8 步", "short": "H3 8 步",
+        "note": "MiniMax 官方开源模型（Artificial Analysis 开源图生视频榜第一），画面和声音一起生成：描述里可以写对白、"
+                "音效和音乐。每秒 24 帧，加 8 步加速 LoRA。动作跟得准，人脸和背景保持得好；颜色比原图稍浓，但全程稳定",
+        "kind": "h3", "unet": H3_UNET, "lora": H3_TURBO, "fps": 24, "multiple": 32,
+        "steps": 8, "cfg": 1.0, "sampler": "res_multistep", "scheduler": "simple", "shift": None,
+        "resolutions": ("480p",),   # 约 0.4 百万像素，和官方模板的默认一样；H3 原生是 768p，没有在这台机器上试过
+        # 2026-12-20 实测（512×736、124 帧、种子 42）：已加载时 114 秒，其中采样 72 秒（每步 8–9 秒），其余是文本编码和
+        # 解码；换模型后的第一段多花约 50 秒（文件在系统缓存里时）。2 秒的视频含加载 87 秒，每步约 3 秒
+        "eta": "5 秒的视频约 2 分钟", "load": "先加载约 42GB 的模型，5 秒的视频约 3 分钟",
+    },
+    "h3-full": {
+        "label": "MiniMax H3 官方 · 原版 20 步", "short": "H3 20 步",
+        "note": "同一个官方 H3，不加速：20 步（官方模板的默认设置），用时约两倍。实测和 8 步版几乎看不出差别",
+        "kind": "h3", "unet": H3_UNET, "lora": None, "fps": 24, "multiple": 32,
+        "steps": 20, "cfg": 1.0, "sampler": "res_multistep", "scheduler": "simple", "shift": None,
+        "resolutions": ("480p",),
+        # 实测 240 秒（含重新加载）：采样 150 秒（每步 7.5 秒）。同一个种子，画面和 8 步版几乎一样
+        "eta": "5 秒的视频约 3 分钟", "load": "先加载约 40GB 的模型，5 秒的视频约 4 分钟",
+    },
 }
 FETCH = {  # 文件名 → fetch_model.py 的参数（仓库、仓库里的路径、ComfyUI\models 下的目录）
     MODELS["mega"]["ckpt"]: f"Phr00t/WAN2.2-14B-Rapid-AllInOne Mega-v12/{MODELS['mega']['ckpt']} checkpoints",
@@ -103,6 +142,11 @@ FETCH = {  # 文件名 → fetch_model.py 的参数（仓库、仓库里的路�
     LORA_LOW: f"{WAN22_REPO} split_files/loras/{LORA_LOW} loras",
     TEXT_ENCODER: f"Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders/{TEXT_ENCODER} text_encoders",
     VAE: f"{WAN22_REPO} split_files/vae/{VAE} vae",
+    H3_UNET: f"{H3_REPO} diffusion_models/{H3_UNET} diffusion_models",
+    H3_TURBO: f"{H3_REPO} loras/{H3_TURBO} loras",
+    H3_TEXT_ENCODER: f"{H3_REPO} text_encoders/{H3_TEXT_ENCODER} text_encoders",
+    H3_VIDEO_VAE: f"{H3_REPO} vae/{H3_VIDEO_VAE} vae",
+    H3_AUDIO_VAE: f"{H3_REPO} vae/{H3_AUDIO_VAE} vae",
 }
 LOADERS = {"CheckpointLoaderSimple": "ckpt_name", "UNETLoader": "unet_name", "LoraLoaderModelOnly": "lora_name",
            "CLIPLoader": "clip_name", "VAELoader": "vae_name"}   # 加载模型文件的节点 → 文件名参数
@@ -120,6 +164,11 @@ def check_prompt(text):
 
 def required(m):
     """一个模型要用到的全部文件：[(加载节点, 参数名, 文件名)]。"""
+    if m.get("kind") == "h3":   # 主模型（+ 加速 LoRA）、文本编码器、视频 VAE、声音 VAE
+        files = [("UNETLoader", "unet_name", m["unet"])]
+        files += [("LoraLoaderModelOnly", "lora_name", m["lora"])] if m["lora"] else []
+        return files + [("CLIPLoader", "clip_name", H3_TEXT_ENCODER), ("VAELoader", "vae_name", H3_VIDEO_VAE),
+                        ("VAELoader", "vae_name", H3_AUDIO_VAE)]
     if m.get("ckpt"):   # 一体化 checkpoint：模型、文本编码器、VAE 都在这一个文件里
         return [("CheckpointLoaderSimple", "ckpt_name", m["ckpt"])]
     files = [("UNETLoader", "unet_name", name) for name in m["unets"]]
@@ -176,14 +225,24 @@ def settings(model, prompt, **overrides):
     return SimpleNamespace(**s)
 
 
-def work_size(width, height, area):
-    """保持原图比例、面积约等于 area，宽高取 16 的倍数（Wan 的要求）。"""
+def work_size(width, height, area, multiple=16):
+    """保持原图比例、面积约等于 area，宽高取 multiple 的倍数（Wan 要 16 的倍数，H3 要 32 的倍数）。"""
     scale = math.sqrt(area / (width * height))
-    return max(16, int(width * scale) // 16 * 16), max(16, int(height * scale) // 16 * 16)
+    return (max(multiple, int(width * scale) // multiple * multiple),
+            max(multiple, int(height * scale) // multiple * multiple))
 
 
-def frame_count(seconds):
-    """Wan 的 VAE 每 4 帧压成 1 帧，所以帧数必须是 4n+1：5 秒 = 81 帧。"""
+def fps(m):
+    """这个模型的帧率：Wan 是 16 帧/秒，H3 是 24 帧/秒。"""
+    return m.get("fps", FPS)
+
+
+def frame_count(seconds, m=None):
+    """Wan 的 VAE 每 4 帧压成 1 帧，所以帧数必须是 4n+1：5 秒 = 81 帧。
+    H3 按 17 帧一块处理，帧数要是 17k+5（24 帧/秒，向上取整，和官方模板的算法一样）：5 秒 = 124 帧。"""
+    if m and m.get("kind") == "h3":
+        n = max(5, round(seconds * fps(m)))
+        return n + (5 - n % 17) % 17
     return round(seconds * FPS / 4) * 4 + 1
 
 
@@ -237,18 +296,48 @@ def moe_nodes(n, m, image, a, width, height, length, seed):
     return ["18", 0], ["17", 0]
 
 
+def h3_nodes(n, m, image, a, width, height, length, seed):
+    """MiniMax H3：和官方模板 video_minimax_h3_i2v 一样的节点。返回 (latent, 视频 VAE, 声音) 三个连线。
+    节点编号和另外两种对上（1 模型、5 起始帧、7 条件、8 采样），多出来的从 12 往后排；9、10、11 留给 build_nodes()。"""
+    cs.node(n, "1", "UNETLoader", "MiniMax H3 主模型（画面 + 声音）", unet_name=m["unet"], weight_dtype="default")
+    model = ["1", 0]
+    if m["lora"]:
+        cs.node(n, "12", "LoraLoaderModelOnly", "8 步加速 LoRA", model=model, lora_name=m["lora"], strength_model=1.0)
+        model = ["12", 0]
+    cs.node(n, "13", "CLIPLoader", "文本编码器 Qwen3-VL 32B", clip_name=H3_TEXT_ENCODER, type="minimax", device="default")
+    cs.node(n, "14", "VAELoader", "视频 VAE", vae_name=H3_VIDEO_VAE)
+    cs.node(n, "15", "VAELoader", "声音 VAE", vae_name=H3_AUDIO_VAE)
+    cs.node(n, "5", "LoadImage", "起始帧", image=image)
+    # 起始帧和描述一起编码成条件；输出的 latent 里画面和声音在一起，采样后分别用两个 VAE 解码
+    cs.node(n, "7", "MiniMaxH3ImageToVideo", "起始帧 + 描述（画面、动作、声音）", clip=["13", 0], vae=["14", 0],
+            prompt=a.prompt, width=width, height=height, length=length, first_frame=["5", 0])
+    cs.node(n, "16", "RandomNoise", "随机噪声", noise_seed=seed)
+    cs.node(n, "17", "BasicGuider", "引导（没有 cfg，模板就是这样）", model=model, conditioning=["7", 0])
+    cs.node(n, "18", "KSamplerSelect", "采样器", sampler_name=a.sampler)
+    cs.node(n, "19", "BasicScheduler", "步数", model=model, scheduler=a.scheduler, steps=a.steps, denoise=1.0)
+    cs.node(n, "8", "SamplerCustomAdvanced", "采样", noise=["16", 0], guider=["17", 0], sampler=["18", 0],
+            sigmas=["19", 0], latent_image=["7", 1])
+    cs.node(n, "20", "VAEDecodeAudio", "解码声音", samples=["8", 0], vae=["15", 0])
+    return ["8", 0], ["14", 0], ["20", 0]
+
+
 def build_nodes(image, a, width, height, length, seed):
     """a 来自 settings()：model、prompt、negative、steps、cfg、sampler、scheduler、shift。"""
     m = MODELS[a.model]
     n = {}
-    samples, vae = (vace_nodes if m.get("ckpt") else moe_nodes)(n, m, image, a, width, height, length, seed)
+    audio = None
+    if m.get("kind") == "h3":
+        samples, vae, audio = h3_nodes(n, m, image, a, width, height, length, seed)
+    else:
+        samples, vae = (vace_nodes if m.get("ckpt") else moe_nodes)(n, m, image, a, width, height, length, seed)
     cs.node(n, "9", "VAEDecode", "解码", samples=samples, vae=vae)
-    cs.node(n, "10", "CreateVideo", f"合成视频（{FPS} 帧/秒）", images=["9", 0], fps=FPS)
+    cs.node(n, "10", "CreateVideo", f"合成视频（{fps(m)} 帧/秒）", images=["9", 0], fps=fps(m),
+            **({"audio": audio} if audio else {}))
     cs.node(n, SAVE, "SaveVideo", "保存 mp4", video=["10", 0], filename_prefix="i2v/i2v", **MP4)
     return n
 
 
-def frame_sheet(image_path, video_path, width, height, dest, count=6, tile_h=384):
+def frame_sheet(image_path, video_path, width, height, dest, count=6, tile_h=384, rate=FPS):
     """原图（按同样方式居中裁剪）加上均匀抽出的 count 帧拼成一行，一眼看出动作和人物有没有走样。"""
     import av
     with Image.open(image_path) as im:
@@ -257,7 +346,7 @@ def frame_sheet(image_path, video_path, width, height, dest, count=6, tile_h=384
         frames = [f.to_image() for f in c.decode(video=0)]
     picks = [round(i * (len(frames) - 1) / (count - 1)) for i in range(count)]
     tiles = [first] + [frames[i] for i in picks]
-    labels = ["input"] + [f"{i / FPS:.1f}s" for i in picks]
+    labels = ["input"] + [f"{i / rate:.1f}s" for i in picks]
     tw, gap = round(tile_h * width / height), 8
     sheet = Image.new("RGB", (tw * len(tiles) + gap * (len(tiles) - 1), tile_h), "white")
     draw = ImageDraw.Draw(sheet)
@@ -275,15 +364,17 @@ def main():
     ap.add_argument("image", help="起始帧图片")
     ap.add_argument("--prompt", required=True, help="英文描述：谁、做什么动作、镜头怎么动")
     ap.add_argument("--model", choices=MODELS, default=next(iter(MODELS)),
-                    help="wan22（默认：官方 + 4 步 LoRA）、mega（社区合并版）或 wan22-full（官方原版 20 步，很慢）")
+                    help="wan22（默认：官方 + 4 步 LoRA）、mega（社区合并版）、wan22-full（官方原版 20 步，很慢）、"
+                         "h3（MiniMax H3 官方 + 8 步 LoRA，带声音）或 h3-full（H3 原版 20 步）")
     ap.add_argument("--negative", help="反向描述；cfg 1 时不起作用。wan22-full 默认用官方模板那句")
     ap.add_argument("--seconds", type=float, default=5, help="视频长度，1-5 秒，默认 5")
     ap.add_argument("--size", choices=AREAS, default="480p", help="480p（默认）；mega 还可以选 720p（慢很多）")
     ap.add_argument("--seed", type=int, help="不填则随机")
-    ap.add_argument("--steps", type=int, help="采样步数，默认用模型的设置（mega、wan22 是 4 步，wan22-full 20 步）")
-    ap.add_argument("--sampler", help="默认用模型的设置（mega：dpmpp_sde，wan22：euler）")
-    ap.add_argument("--scheduler", help="默认用模型的设置（mega：beta，wan22：simple）")
-    ap.add_argument("--shift", type=float, help="采样偏移，默认用模型的设置（mega：8，wan22：5）")
+    ap.add_argument("--steps", type=int, help="采样步数，默认用模型的设置（mega、wan22 是 4 步，h3 8 步，"
+                                              "wan22-full、h3-full 20 步）")
+    ap.add_argument("--sampler", help="默认用模型的设置（mega：dpmpp_sde，wan22：euler，h3：res_multistep）")
+    ap.add_argument("--scheduler", help="默认用模型的设置（mega：beta，wan22、h3：simple）")
+    ap.add_argument("--shift", type=float, help="采样偏移，默认用模型的设置（mega：8，wan22：5；h3 不用）")
     ap.add_argument("--out", help="结果保存目录，默认 outputs\\i2v")
     ap.add_argument("--export-workflow", metavar="PATH", help="另存 PATH_api.json（API 格式工作流）")
     a = ap.parse_args()
@@ -304,8 +395,8 @@ def main():
     try:
         check_prompt(a.prompt)
         with Image.open(path) as im:
-            width, height = work_size(*ImageOps.exif_transpose(im).size, AREAS[a.size])
-        length = frame_count(a.seconds)
+            width, height = work_size(*ImageOps.exif_transpose(im).size, AREAS[a.size], m.get("multiple", 16))
+        length = frame_count(a.seconds, m)
         seed = a.seed if a.seed is not None else random.randrange(2**32)
         out_dir = Path(a.out) if a.out else cs.ROOT / "outputs" / "i2v"
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -314,7 +405,7 @@ def main():
         missing = missing_files(m)
         if missing:
             raise cs.SwapError(download_hint(missing))
-        print(f"{path.name}  {m['label']}  {width}x{height}  {length} 帧（{(length - 1) / FPS:g} 秒）  "
+        print(f"{path.name}  {m['label']}  {width}x{height}  {length} 帧（{(length - 1) / fps(m):g} 秒）  "
               f"{opts.steps} 步  seed={seed}", flush=True)
         if make_room(m) and not proc:
             print("    已请 ComfyUI 先卸掉上一个任务的模型，这次要重新加载", flush=True)
@@ -330,7 +421,7 @@ def main():
         video = out_dir / f"{name}.mp4"
         cs.fetch_output(outputs[SAVE]["images"][0], video)
         sheet = out_dir / f"{name}_frames.jpg"
-        frame_sheet(path, video, width, height, sheet)
+        frame_sheet(path, video, width, height, sheet, rate=fps(m))
         print(f"    已保存：{video}\n    预览图：{sheet}")
     except cs.SwapError as e:
         sys.exit(str(e))

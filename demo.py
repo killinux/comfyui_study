@@ -24,7 +24,7 @@ DEMOS = [("edit", "指令编辑（FLUX 3 Image Klein）", edit),   # 第一个�
          ("fill", "局部重绘（OneReward）", fill),
          ("swap", "换装（FLUX.1 Fill）", swap),
          ("vswap", "视频换装（Wan2.1 VACE）", vswap),
-         ("i2v", "图生视频（Wan2.2：Mega / 官方 I2V）", i2v),
+         ("i2v", "图生视频（Wan2.2 / MiniMax H3）", i2v),
          ("t2i", "文生图（FLUX.1）", t2i)]
 
 

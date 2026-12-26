@@ -97,7 +97,7 @@
 </nav>
 <header>
   <h1>图生视频</h1>
-  <p>上传一张图当视频的第一帧，写一句话描述接下来的动作，生成一段最长 5 秒的视频。默认用 Wan2.2 官方的图生视频模型（高噪、低噪两个 14B 模型接力），也可以换成社区合并的 Rapid Mega v12。</p>
+  <p>上传一张图当视频的第一帧，写一句话描述接下来的动作，生成一段最长 5 秒的视频。默认用 Wan2.2 官方的图生视频模型（高噪、低噪两个 14B 模型接力），也可以换成社区合并的 Rapid Mega v12，或者 MiniMax H3 官方模型（画面和声音一起生成）。</p>
 </header>
 <main>
   <form class="card" id="form">
@@ -136,7 +136,7 @@
         <label>分辨率<select id="resolution"><option value="480p">480p</option></select></label>
         <label>采样步数<input type="number" id="steps" value="4" min="2" max="40"></label>
       </div>
-      <p class="note">宽高按图片比例算，480p 时画面面积约等于 832×480，取 16 的倍数；每秒 16 帧（Wan 训练用的帧率）。步数跟着模型走：Mega 和官方 4 步版是按 4 步调过的，加步数不一定更好；官方版的两个模型各跑一半步数。</p>
+      <p class="note">宽高按图片比例算，480p 时画面面积约等于 832×480，取 16 的倍数；每秒 16 帧（Wan 训练用的帧率）。H3 取 32 的倍数、每秒 24 帧，还会生成声音。步数跟着模型走：Mega 和官方 4 步版是按 4 步调过的，H3 的加速版按 8 步，加步数不一定更好；Wan 官方版的两个模型各跑一半步数。</p>
     </details>
 
     <div class="actions">
@@ -302,7 +302,7 @@ function show(i) {
   $('frames').src = s.files.frames;
   $('strip').href = s.files.frames;
   $('meta').innerHTML = [
-    `${s.model} · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 16 帧）· ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`,
+    `${s.model} · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 ${s.fps || 16} 帧${s.audio ? '，带声音' : ''}）· ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`,
     `描述：${escapeHtml(s.prompt)}`,
   ].map((t) => `<p>${t}</p>`).join('') + `<div class="downloads">
     <a href="${s.files.result}" download="i2v_${s.model_key}_${s.seed}.mp4">下载视频</a>

@@ -289,17 +289,38 @@ rem VACE 1.3B（小模型，快）：模型 4.3GB，加速 LoRA 0.1GB
 - **限制：** 涉及未成年人的描述会被拒绝。请只生成虚构的人物。
 - **命令行版：** `.venv\Scripts\python.exe flux_demo.py "a lighthouse on a rocky coast at dusk"`，结果在 `outputs\flux_demo\`。
 
-## 图生视频 Demo（Wan2.2：官方 I2V / Rapid Mega）
+## 图生视频 Demo（Wan2.2 / MiniMax H3）
 
 给一张图当第一帧，再用一句话描述接下来的动作，生成一段 5 秒的视频。有网页版和命令行版，两个用的是同一套工作流。整个流程只用 ComfyUI 自带的节点，不用装插件。
 
-有三个模型 / 设置可以选：
+有五个模型 / 设置可以选：
 
 | 选项 | 是什么 | 采样设置 | 5 秒视频用时 |
 |---|---|---|---|
 | **Wan2.2 I2V 官方 · 4 步**（`wan22`，默认） | Wan2.2 官方的图生视频模型：高噪、低噪两个 14B 模型接力，加 lightx2v 的 4 步加速 LoRA | 4 步、cfg 1、`euler / simple`、shift 5 | 约 1 分 40 秒 |
 | **Wan2.2 Rapid Mega v12**（`mega`） | 社区合并模型 Phr00t/WAN2.2-14B-Rapid-AllInOne（SFW 版）：Wan2.2 + VACE + 加速 LoRA + 文本编码器 + VAE 打包成一个文件 | 4 步、cfg 1、`dpmpp_sde / beta`、shift 8 | 约 3 分半 |
 | **Wan2.2 I2V 官方 · 原版 20 步**（`wan22-full`） | 同一对官方模型，不加速（官方模板的默认设置） | 20 步、cfg 3.5、`euler / simple`、shift 5 | 约 12 分 40 秒 |
+| **MiniMax H3 官方 · 8 步**（`h3`） | MiniMax 官方开源模型（Comfy-Org/MiniMax-H3），画面和声音一起生成，每秒 24 帧；加 8 步加速 LoRA（官方模板 `video_minimax_h3_i2v` 打开 Lightning LoRA 时的设置） | 8 步、`res_multistep / simple`，没有 cfg | 约 2 分钟 |
+| **MiniMax H3 官方 · 原版 20 步**（`h3-full`） | 同一个 H3，不加速（官方模板的默认设置） | 20 步、`res_multistep / simple` | 约 3 分钟 |
+
+H3 的下载（共约 41GB，都在 Comfy-Org/MiniMax-H3，页面上缺哪个会显示对应的命令）：
+
+```bat
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/MiniMax-H3 diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors diffusion_models
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/MiniMax-H3 loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors loras
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/MiniMax-H3 text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors text_encoders
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/MiniMax-H3 vae/minimax_h3_video_vae_int8_convrot.safetensors vae
+.venv\Scripts\python.exe fetch_model.py Comfy-Org/MiniMax-H3 vae/minimax_h3_audio_vae_fp32.safetensors vae
+```
+
+H3 的权重要占约 40GB 内存；文本编码器是 nvfp4 格式，40 系显卡没有 FP4，ComfyUI 模拟着算（实测文本编码约 25 秒）。描述里可以写对白、音效和音乐。
+
+H3 的实测（2026-12-20，同一张图、种子 42、512×736、124 帧）：
+
+- 8 步版 5 秒的视频 114 秒（模型已加载时），其中采样 72 秒；换模型后的第一段多花约 50 秒。和 Wan2.2 官方 4 步版差不多快，但它是每秒 24 帧、带声音。
+- 动作跟得准：把手从口袋里拿出来挥手，还说了一声 “Hi!”；另外两张图里的“转头挥手”“打开礼盒”也都做到了。人脸和背景保持得好。
+- 颜色从第一帧起就比原图稍浓（饱和度 34，原图 28），但 5 秒内一直稳定，不像 Mega 那样越来越艳。
+- 20 步版 240 秒（含重新加载模型），画面和 8 步版几乎一样，平时用 8 步版就够。
 
 ![同一张图、同一个种子：上面一行 Mega，下面一行官方 4 步版](examples/i2v/mega_vs_wan22.jpg)
 
@@ -529,7 +550,8 @@ rem 生成一张虚构人物的测试图
 | `docs/add-model.md` | 如何给 `app/` 加新模型：只改 `models.json` 的情况、要改一个函数的情况、加一种新架构的六处改动，带实测过的例子 |
 | `docs/switch-model.md` | 如何给视频换装、图生视频换模型：改哪个文件、`MODELS` 每个字段的意思、换默认和加新模型的步骤、例子、验证方法和常见问题 |
 | `flux_demo.py` | 文生图的命令行版，和文生图 Demo 共用同一套节点 |
-| `i2v.py` | 图生视频（命令行）：一张图加一句描述，生成 5 秒视频（Wan2.2 官方 I2V 或 Rapid Mega v12，只用 ComfyUI 自带节点） |
+| `i2v.py` | 图生视频（命令行）：一张图加一句描述，生成 5 秒视频（Wan2.2 官方 I2V、Rapid Mega v12 或 MiniMax H3，只用 ComfyUI 自带节点） |
+| `transition/` | 换装前后的过渡效果，不用 ComfyUI 和显卡：`video_transition.py` 把换装前、换装后两段视频合成一段逐渐变过去的视频，`image_transition.py` 把两张图片做成过渡的小视频或动图（mp4 / webp / gif）；过渡方式有淡化、四个方向的扫过和从中心扩开，`blend.py` 是两个脚本共用的部分。用法见各脚本开头 |
 | `workflows/` | 换装工作流：`clothes_swap.json` 是网页格式，`clothes_swap_api.json` 是 API 格式 |
 | `examples/clothes_swap/` | 示例：虚构人物原图、蒙版、结果和对比图 |
 | `examples/capability/` | 能力测试的对比图：一次换几件、印文字、长袖、长裙 |

@@ -1,10 +1,12 @@
-"""图生视频 Demo：上传一张图当第一帧，写一句动作描述，生成一段最长 5 秒的视频。可选三个模型 / 设置：
-Wan2.2 I2V 官方版 + 4 步加速 LoRA（默认）、Wan2.2 Rapid Mega v12（社区合并版）、官方原版 20 步。
+"""图生视频 Demo：上传一张图当第一帧，写一句动作描述，生成一段最长 5 秒的视频。可选五个模型 / 设置：
+Wan2.2 I2V 官方版 + 4 步加速 LoRA（默认）、Wan2.2 Rapid Mega v12（社区合并版）、官方原版 20 步，
+以及 MiniMax H3 官方版（带声音，8 步加速 / 原版 20 步）。
 
 由 demo.py 挂在 http://127.0.0.1:7860/i2v/ 。工作流和命令行版 i2v.py 是同一套，模型表、工作流、尺寸、帧数、
 预览图、描述检查和“换模型前先腾内存”都直接用它的（各模型怎么生成见 i2v.py 开头）：
   - 官方版：高噪、低噪两个 14B 模型接力采样，WanImageToVideo 给第 0 帧，4 步 euler（或原版 20 步、cfg 3.5）；
-  - Mega：一个 checkpoint，VACE 方式给第 0 帧，4 步、dpmpp_sde / beta、shift 8。
+  - Mega：一个 checkpoint，VACE 方式给第 0 帧，4 步、dpmpp_sde / beta、shift 8；
+  - H3：画面和声音一起生成，每秒 24 帧，宽高取 32 的倍数，帧数和尺寸的算法也在 i2v.py 里。
 
 缺哪个模型文件，页面上就显示对应的 fetch_model.py 下载命令，下载完刷新页面就能选。
 """
@@ -54,10 +56,10 @@ async def refresh():
             pass
 
 
-def video_size(width, height, resolution):
-    """视频尺寸：按图片比例（太宽太高的先按 MAX_RATIO 裁），面积约等于 480p / 720p，宽高取 16 的倍数。"""
+def video_size(width, height, resolution, m):
+    """视频尺寸：按图片比例（太宽太高的先按 MAX_RATIO 裁），面积约等于 480p / 720p，宽高取 16 的倍数（H3 取 32）。"""
     ratio = min(max(width / height, 1 / MAX_RATIO), MAX_RATIO)
-    return cli.work_size(ratio, 1, cli.AREAS[resolution])
+    return cli.work_size(ratio, 1, cli.AREAS[resolution], m.get("multiple", 16))
 
 
 def process(job):
@@ -76,7 +78,7 @@ def process(job):
     job["stage"] = "整理结果"
     result = job["dir"] / "result.mp4"
     cs.fetch_output(outputs[cli.SAVE]["images"][0], result)
-    cli.frame_sheet(job["input"], result, a["width"], a["height"], job["dir"] / "frames.jpg")
+    cli.frame_sheet(job["input"], result, a["width"], a["height"], job["dir"] / "frames.jpg", rate=cli.fps(m))
     job["files"].update(result=result.name, frames="frames.jpg")
 
 
@@ -122,10 +124,10 @@ async def create_job(request):
     except Exception:
         return common.bad("这个文件不是能识别的图片")
 
-    width, height = video_size(width, height, resolution)
-    length = cli.frame_count(seconds)
+    width, height = video_size(width, height, resolution, m)
+    length = cli.frame_count(seconds, m)
     args = {"model": model, "prompt": prompt, "resolution": resolution, "steps": steps, "width": width,
-            "height": height, "length": length, "seconds": round((length - 1) / cli.FPS, 2)}
+            "height": height, "length": length, "seconds": round((length - 1) / cli.fps(m), 2)}
     job = common.new_job(NAME, JOBS_DIR, args, seed)
     job["input"] = job["dir"] / f"input{suffix}"
     job["input"].write_bytes(data)
@@ -140,7 +142,8 @@ async def job_status(request):
     m = cli.MODELS[a["model"]]
     return common.status(job, prompt=a["prompt"], model=m["label"], short=m["short"], model_key=a["model"],
                          size=f"{a['width']}×{a['height']}", frames=a["length"], seconds=a["seconds"],
-                         steps=a["steps"], resolution=a["resolution"])
+                         steps=a["steps"], resolution=a["resolution"], fps=cli.fps(m),
+                         audio=m.get("kind") == "h3")
 
 
 async def info(request):

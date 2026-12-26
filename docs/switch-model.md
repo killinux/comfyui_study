@@ -11,7 +11,7 @@
 | 标签页 | 文件 | 现在的模型（第一个是默认） |
 |---|---|---|
 | 视频换装 `/vswap/` | `demos\vswap.py` | `mega` Wan2.2 Rapid Mega v12；`14b` Wan2.1 VACE 14B；`1.3b` Wan2.1 VACE 1.3B |
-| 图生视频 `/i2v/` | 根目录的 `i2v.py`。网页和命令行共用它，`demos\i2v.py` 只是网页那一层，不用改 | `wan22` 官方 Wan2.2 I2V + 4 步 LoRA；`mega` Mega v12；`wan22-full` 官方原版 20 步 |
+| 图生视频 `/i2v/` | 根目录的 `i2v.py`。网页和命令行共用它，`demos\i2v.py` 只是网页那一层，不用改 | `wan22` 官方 Wan2.2 I2V + 4 步 LoRA；`mega` Mega v12；`wan22-full` 官方原版 20 步；`h3` MiniMax H3 + 8 步 LoRA；`h3-full` H3 原版 20 步 |
 
 两个文件里要看的是这几处，都在文件开头，搜名字就能找到：
 
@@ -109,6 +109,12 @@ MODELS = {  # 页面上可选的模型，第一个是默认
   - 照片用 `WanImageToVideo` 编码进条件。
   - 这种只适合同样分成一对的 Wan2.2 A14B 图生视频模型。单个文件的图生视频模型（比如 Wan2.1 I2V 14B、Wan2.2 5B）结构不同，要改代码才能用。
 - **一体化文件**（`vace_nodes()`）：走 VACE，把照片当作只有 1 帧的控制视频。所以这个文件也必须带 VACE。
+
+还有第三种：MiniMax H3（`h3`、`h3-full`，工作流在 `h3_nodes()`，和官方模板 `video_minimax_h3_i2v` 一样）。
+
+- 写 `"kind": "h3"`、`"unet"`（主模型）、`"lora"`（加速 LoRA 或 `None`）。文本编码器和两个 VAE 用文件开头的 `H3_TEXT_ENCODER`、`H3_VIDEO_VAE`、`H3_AUDIO_VAE`。
+- 再写 `"fps": 24` 和 `"multiple": 32`：H3 是每秒 24 帧、宽高取 32 的倍数，帧数按 17k+5 算。不写的时候按 Wan 的 16 帧/秒、16 的倍数。
+- 它会同时生成声音，`CreateVideo` 会把声音一起写进 mp4。
 
 ## 加新模型的步骤
 
