@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>视频换装 · Wan VACE</title>
+<title>视频换装</title>
 <link rel="icon" href="data:,">
 <style>
   :root {
@@ -64,7 +64,7 @@
   .actions .primary { background: var(--accent); color: var(--accent-text); }
   .actions button:disabled { opacity: .5; cursor: default; }
   button:focus-visible, textarea:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible,
-  .tabs a:focus-visible, .drop:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .tabs a:focus-visible, .drop:focus-within, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .note { margin: 10px 0 0; font-size: 12.5px; color: var(--muted); }
   .hint { margin: 8px 0 0; font-size: 12.5px; color: var(--danger); white-space: pre-wrap; overflow-wrap: anywhere; }
   .status { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
@@ -76,7 +76,7 @@
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
   .empty { color: var(--muted); text-align: center; padding: 80px 0; }
   .views { margin-bottom: 12px; }
-  #player { display: block; max-width: 100%; max-height: 70vh; border-radius: 8px; background: #000; }
+  #player { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; background: #000; }
   .meta { font-size: 13px; color: var(--muted); margin-top: 12px; overflow-wrap: anywhere; }
   .meta p { margin: 0 0 6px; }
   .meta .warn { color: var(--danger); }
@@ -93,7 +93,7 @@
 <nav class="tabs" aria-label="Demo"><!--TABS--></nav>   <!-- 标签由 demo.py 里的 DEMOS 生成 -->
 <header>
   <h1>视频换装</h1>
-  <p>上传一段人物视频，选要换的衣物，写新衣服的描述。SAM3 在每一帧里跟踪这件衣服，VACE 视频模型（默认 Wan2.2 Mega v12）只重画衣服区域，人、动作和背景保持原样。一次处理最多 5 秒。</p>
+  <p>上传一段人物视频，选要换的衣物并描述新衣服。SAM3 跨帧跟踪衣服，VACE 只重画衣服区域，人、动作和原声保持原样。一次最多处理 <span id="maxSeconds">5</span> 秒。</p>
 </header>
 <main>
   <form class="card" id="form">
@@ -110,47 +110,31 @@
       <span id="duration"></span>
     </div>
 
+    <!-- 和模型有关的内容都是空的，由下面的 chooseModel() 按 api/info 填，也就是 demos/vswap.py 第二部分里写的 -->
     <span class="label">模型</span>
     <div class="chips models" id="models"></div>
+    <p class="note" id="modelNote"></p>
     <p class="hint" id="modelHint" hidden></p>
 
     <span class="label">要换掉的衣物</span>
-    <div class="chips" id="targets">
-      <button type="button" data-v="t-shirt" class="on">T 恤</button>
-      <button type="button" data-v="shirt">衬衫</button>
-      <button type="button" data-v="jacket">外套</button>
-      <button type="button" data-v="dress">连衣裙</button>
-      <button type="button" data-v="skirt">半身裙</button>
-      <button type="button" data-v="jeans">牛仔裤</button>
-      <button type="button" data-v="pants">裤子</button>
-      <button type="button" data-v="t-shirt, jeans">T 恤 + 牛仔裤</button>
-    </div>
+    <div class="chips" id="targets"></div>
     <input type="text" id="target" value="t-shirt" spellcheck="false" aria-label="要换掉的衣物（英文）">
     <p class="note">也可以直接填英文，多个用逗号分隔。新衣服只能画在识别出的衣服范围里，短袖换长袖这类“变长”的改动做不到。</p>
 
     <label class="label" for="prompt">新衣服的描述（中英文都可以）</label>
     <textarea id="prompt" rows="2" placeholder="a red and black plaid flannel shirt"></textarea>
-    <div class="chips" id="presets">
-      <button type="button" data-v="a buttoned-up short-sleeve red and black buffalo plaid flannel shirt">红黑格子衬衫</button>
-      <button type="button" data-v="a short-sleeve hawaiian shirt with a bold tropical floral print">夏威夷花衬衫</button>
-      <button type="button" data-v="a short-sleeve bright yellow t-shirt with a small black logo">黄色 T 恤</button>
-      <button type="button" data-v="a light blue denim jacket">牛仔夹克</button>
-      <button type="button" data-v="a black leather biker jacket">黑色皮夹克</button>
-      <button type="button" data-v="a navy blue and white striped sailor shirt">蓝白条纹衫</button>
-      <button type="button" data-v="a yellow summer dress with a small white floral print">碎花连衣裙</button>
-      <button type="button" data-v="slim beige chino trousers">卡其裤</button>
-    </div>
+    <div class="chips" id="presets"></div>
 
     <details>
       <summary>高级设置</summary>
       <div class="grid2">
         <label>随机种子（留空随机）<input type="number" id="seed" min="0"></label>
-        <label>分辨率<select id="resolution"><option value="480p">480p</option></select></label>
-        <label>采样步数<input type="number" id="steps" min="1" max="50"></label>
+        <label>分辨率<select id="resolution"></select></label>
+        <label id="stepsField">采样步数<input type="number" id="steps" min="1" max="50"></label>
         <label>识别阈值<input type="number" id="threshold" value="0.5" min="0.05" max="0.95" step="0.05"></label>
         <label>蒙版外扩（像素）<input type="number" id="grow" value="12" min="0" max="64"></label>
       </div>
-      <p class="note">视频会先转成每秒 16 帧（Wan 训练用的帧率）、约 480p 再处理，结果也是这个规格，配原来的声音。720p 只有 14B 和 Mega 能选，慢很多。</p>
+      <p class="note">视频会先转成每秒 16 帧、宽高 16 的倍数再处理，结果配原来的声音。步数是跟着模型调好的，加步数会更慢，不一定更好。</p>
     </details>
 
     <div class="actions">
@@ -178,9 +162,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let file = null;
-let models = [];
-let model = null;
-const results = [];   // 这次打开页面后的结果，刷新就清空（文件还在 outputs\vswap_demo\ 里）
+let models = [];      // api/info 返回的模型列表
+let model = null;     // 选中的模型
+const results = [];   // 这次打开页面后的结果（文件都在 outputs\vswap_demo\ 里）
 const VIEWS = [       // [files 里的名字, 按钮文字]
   ['result', '结果'], ['compare', '左右对比'], ['control', '识别结果（灰色部分会重画）'], ['clip', '截取的原视频'],
 ];
@@ -208,52 +192,58 @@ for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.pre
 drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
 $('useTime').addEventListener('click', () => { $('start').value = $('preview').currentTime.toFixed(1); });
 
-// ---------- 模型 ----------
-function chooseModel(m) {
-  model = m;
-  for (const b of $('models').children) b.classList.toggle('on', b.dataset.key === m.key);
-  $('resolution').replaceChildren(...m.resolutions.map((r) => Object.assign(document.createElement('option'),
-    { value: r, textContent: r === '720p' ? '720p（很慢）' : r })));
-  $('steps').value = m.steps;
+// ---------- 模型、衣物和示例：全部来自 api/info ----------
+function chip(text, onClick) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+  b.addEventListener('click', onClick);
+  return b;
 }
-async function loadModels() {
-  try {
-    const info = await (await fetch('api/models')).json();
-    models = info.models;
-    if (info.problem) showStatus(info.problem, 'error');
-  } catch {
-    return showStatus('读不到模型列表，请确认 Demo 还在运行', 'error');
-  }
-  $('models').replaceChildren(...models.map((m) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.key = m.key;
-    b.disabled = !m.ready;
-    b.append(m.label, Object.assign(document.createElement('small'), { textContent: m.ready ? m.eta : '缺模型文件' }));
-    b.addEventListener('click', () => chooseModel(m));
-    return b;
-  }));
-  const hints = models.filter((m) => !m.ready).map((m) => `${m.label}：${m.hint}`);
-  $('modelHint').textContent = hints.join('\n') + (hints.length ? '\n下载完刷新本页即可。' : '');
-  $('modelHint').hidden = !hints.length;
-  const ready = models.find((m) => m.ready);
-  if (ready) chooseModel(ready);
-}
-loadModels();
 
-// ---------- 衣物和描述 ----------
 function markTarget() {
   for (const b of $('targets').children) b.classList.toggle('on', b.dataset.v === $('target').value.trim());
 }
-$('targets').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b) { $('target').value = b.dataset.v; markTarget(); }
-});
 $('target').addEventListener('input', markTarget);
-$('presets').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b) $('prompt').value = b.dataset.v;
-});
+
+function chooseModel(m) {
+  model = m;
+  for (const b of $('models').children) b.classList.toggle('on', b.dataset.key === m.key);
+  $('modelNote').textContent = m.note;
+  $('resolution').replaceChildren(...m.resolutions.map(([name, eta]) => new Option(`${name}（${eta}）`, name)));
+  $('stepsField').hidden = m.steps === null;   // 步数固定的模型不显示这一项
+  $('steps').value = m.steps ?? '';
+}
+
+async function loadInfo() {
+  let info;
+  try {
+    info = await (await fetch('api/info')).json();
+  } catch {
+    return showStatus('连不上 Demo，请确认它还在运行', 'error');
+  }
+  if (info.problem) showStatus(info.problem, 'error');
+  models = info.models;
+  $('maxSeconds').textContent = $('seconds').max = $('seconds').value = info.max_seconds;
+  $('targets').replaceChildren(...info.targets.map(([title, val]) => {
+    const b = chip(title, () => { $('target').value = val; markTarget(); });
+    b.dataset.v = val;
+    return b;
+  }));
+  markTarget();
+  $('presets').replaceChildren(...info.examples.map(([title, text]) => chip(title, () => { $('prompt').value = text; })));
+  $('models').replaceChildren(...models.map((m) => {
+    const b = chip(m.label, () => chooseModel(m));
+    b.dataset.key = m.key;
+    b.disabled = !m.ready;
+    b.append(Object.assign(document.createElement('small'),
+      { textContent: m.ready ? `480p ${m.resolutions[0][1]}` : '缺模型文件' }));
+    return b;
+  }));
+  const missing = models.filter((m) => m.hint);
+  $('modelHint').textContent = missing.map((m) => `${m.label}：${m.hint}`).join('\n') + '\n下载完刷新本页即可。';
+  $('modelHint').hidden = !missing.length;
+  const first = models.find((m) => m.ready) || models[0];
+  if (first) chooseModel(first);
+}
 
 // ---------- 提交和轮询 ----------
 function setBusy(busy) {
@@ -266,10 +256,14 @@ function showStatus(text, kind = 'running') {
   $('spinner').hidden = kind !== 'running';
   $('statusText').textContent = text;
 }
+function minutes(sec) {
+  return sec < 60 ? `${sec} 秒` : `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
+}
 
 async function start(maskOnly) {
+  if (!model || !model.ready) return showStatus('没有可用的模型，请先按左边的提示下载', 'error');
   if (!file) return showStatus('请先选择一段视频', 'error');
-  if (!model) return showStatus('没有可用的模型，请先按左边的提示下载', 'error');
+  if (!maskOnly && !$('prompt').value.trim()) return showStatus('请描述新衣服', 'error');
   const fd = new FormData();
   for (const id of ['target', 'prompt', 'seed', 'resolution', 'steps', 'threshold', 'grow', 'start', 'seconds']) fd.append(id, $(id).value);
   fd.append('model', model.key);
@@ -281,6 +275,7 @@ async function start(maskOnly) {
     const r = await fetch('api/jobs', { method: 'POST', body: fd });
     const data = await r.json();
     if (!r.ok) throw new Error(data.error || r.statusText);
+    history.replaceState(null, '', `#${data.id}`);   // 任务号记在地址里，刷新页面能接着看
     poll(data.id);
   } catch (err) {
     setBusy(false);
@@ -290,15 +285,19 @@ async function start(maskOnly) {
 $('form').addEventListener('submit', (e) => { e.preventDefault(); start(false); });
 $('maskOnly').addEventListener('click', () => start(true));
 
-function minutes(sec) {
-  return sec < 60 ? `${sec} 秒` : `${Math.floor(sec / 60)} 分 ${sec % 60} 秒`;
-}
-
 function poll(id) {
+  setBusy(true);
+  const stop = (text) => {
+    setBusy(false);
+    showStatus(text, 'error');
+    history.replaceState(null, '', location.pathname);
+  };
   const tick = async () => {
     let s;
     try {
-      s = await (await fetch(`api/jobs/${id}`)).json();
+      const r = await fetch(`api/jobs/${id}`);
+      if (r.status === 404) return stop('找不到这个任务了（Demo 重启过）。已经完成的结果在 outputs\\vswap_demo\\ 里');
+      s = await r.json();
     } catch {
       return setTimeout(tick, 3000);   // 服务一时没回应（比如正在加载模型），过一会儿再问
     }
@@ -307,8 +306,7 @@ function poll(id) {
     } else if (s.status === 'running') {
       showStatus(`${s.stage}… 已用 ${minutes(s.elapsed)}`);
     } else if (s.status === 'error') {
-      setBusy(false);
-      return showStatus(s.error, 'error');
+      return stop(s.error);
     } else if (s.status === 'done') {
       setBusy(false);
       results.unshift(s);
@@ -336,9 +334,8 @@ function show(i) {
   const s = results[i];
   $('empty').hidden = true;
   $('views').replaceChildren(...VIEWS.filter(([key]) => s.files[key]).map(([key, text]) => {
-    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+    const b = chip(text, () => play(s, key));
     b.dataset.key = key;
-    b.addEventListener('click', () => play(s, key));
     return b;
   }));
   play(s, s.files.result ? 'result' : 'control');
@@ -349,18 +346,17 @@ function show(i) {
     const p = `在 ${s.found}/${s.frames} 帧里找到“${escapeHtml(s.target)}”，平均占画面 ${(s.coverage * 100).toFixed(1)}%`;
     lines.push(s.found < s.frames * 0.9 ? `<span class="warn">${p}：没找到的帧里衣服不会被换，可以调低识别阈值或换个说法</span>` : p);
   }
-  if (!s.mask_only) lines.push(`描述：${escapeHtml(s.prompt)} · ${s.steps} 步 · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`);
+  if (!s.mask_only) lines.push(`描述：${escapeHtml(s.prompt)}${s.steps ? ` · ${s.steps} 步` : ''} · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`);
   const links = [];
-  if (s.files.result) links.push(`<a href="${s.files.result}" download="vswap_${s.seed}.mp4">下载结果</a>`);
-  if (s.files.compare) links.push(`<a class="plain" href="${s.files.compare}" download="vswap_${s.seed}_compare.mp4">下载对比视频</a>`);
+  if (s.files.result) links.push(`<a href="${s.files.result}" download="vswap_${s.model_key}_${s.seed}.mp4">下载结果</a>`);
+  if (s.files.compare) links.push(`<a class="plain" href="${s.files.compare}" download="vswap_${s.model_key}_${s.seed}_compare.mp4">下载对比视频</a>`);
   $('meta').innerHTML = lines.map((t) => `<p>${t}</p>`).join('') + `<div class="downloads">${links.join('')}</div>`;
   $('shot').hidden = false;
 
   $('historyList').replaceChildren(...results.map((r, k) => {
-    const b = Object.assign(document.createElement('button'), {
-      type: 'button', className: k === i ? 'on' : '',
-      textContent: `${results.length - k}. ${r.mask_only ? '识别：' + r.target : (r.prompt.length > 16 ? r.prompt.slice(0, 16) + '…' : r.prompt)}` });
-    b.addEventListener('click', () => show(k));
+    const b = chip(`${results.length - k}. ${r.mask_only ? '识别：' + r.target : (r.prompt.length > 14 ? r.prompt.slice(0, 14) + '…' : r.prompt)}`,
+                   () => show(k));
+    if (k === i) b.className = 'on';
     return b;
   }));
   $('history').hidden = results.length < 2;
@@ -369,6 +365,9 @@ function show(i) {
 function escapeHtml(t) {
   return t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 }
+
+loadInfo();
+if (location.hash.length > 1) poll(location.hash.slice(1));   // 刷新前提交的任务，接着看
 </script>
 </body>
 </html>

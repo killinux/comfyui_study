@@ -30,8 +30,7 @@ DEMOS = [
     ("fill", "局部重绘 · OneReward"),
     ("swap", "换装 · FLUX.1 Fill"),
     ("vswap", "视频换装 · Wan VACE"),
-    ("video", "图生视频 · 官方模型"),    # 里面有哪些模型，看 demos/video.py 的第二部分
-    ("i2v", "图生视频 · Wan2.2"),        # 旧的图生视频页，模型写在根目录的 i2v.py 里
+    ("video", "图生视频"),               # 里面有哪些模型，看 demos/video.py 的第二部分
     ("t2i", "文生图 · FLUX.1"),
 ]
 

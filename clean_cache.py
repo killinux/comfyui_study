@@ -42,8 +42,7 @@ def output_files():
             *(ROOT / "outputs" / "fill_demo").glob("*"),                      # 局部重绘 Demo 每个任务的照片、蒙版和结果
             *(ROOT / "outputs" / "t2i_demo").glob("*"),                       # 文生图 Demo 每个任务的结果
             *(ROOT / "outputs" / "vswap_demo").glob("*"),                     # 视频换装 Demo 每个任务的视频和结果
-            *(ROOT / "outputs" / "i2v_demo").glob("*"),                       # 图生视频 Demo 每个任务的图片和视频
-            *(ROOT / "outputs" / "video_demo").glob("*"),                     # 图生视频（官方模型）Demo 每个任务的图片和视频
+            *(ROOT / "outputs" / "video_demo").glob("*"),                     # 图生视频 Demo 每个任务的图片和视频
             *(p for p in (COMFY / "output").glob("*") if p.name not in KEEP),  # ComfyUI 存的图片
             *(COMFY / "input").glob("cs_*")]                                   # 脚本上传给 ComfyUI 的照片和视频
 

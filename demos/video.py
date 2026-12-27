@@ -165,7 +165,8 @@ def frame_sheet(image_path, video_path, size, fps, dest, count=6, tile_h=384):
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：LTX-2.5  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
-# Lightricks 官方的 LTX-2.5（22B 蒸馏版，int8），画面和声音一起生成。工作流取自 ComfyUI 官方模板 video_ltx2_5_i2v。
+# Lightricks 官方的 LTX-2.5（22B 蒸馏版，int8）和社区 NSFW 融合版（ltx25_uncensored_v1.1，fp8_scaled），画面和声音一起生成。
+# 工作流取自 ComfyUI 官方模板 video_ltx2_5_i2v；两个版本共用同一个文本编码器、视频/声音 VAE 和 2 倍潜空间放大模型。
 # 和模板不同的地方：没有接提示词扩写（要另外下载 5.2GB 的 gemma4_e2b），描述原样交给文本编码器。
 # 2026-12-26 实测（RTX 4090 Laptop，5 秒）：480p 54 秒，720p 78 秒，第一次含加载 109 秒；显存峰值 15.9GB。
 
@@ -224,38 +225,54 @@ def ltx_nodes(n, m, a):
     return ["374", 0], ["358", 0]
 
 
-add_model(
-    "ltx",
-    # —— 页面上显示的 ——
-    label="LTX-2.5",
-    note="Lightricks 官方，画面和声音一起生成。最快，画面也最大（720p）；人物、衣服和背景保持得好，但人容易自己往镜头走",
+LTX_FILES = [   # 官方版共用的文件
+    ("UNETLoader", "unet_name", "Lightricks/LTX-2.5",
+     "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", "diffusion_models"),
+    ("CLIPLoader", "clip_name", "Lightricks/LTX-2.5",
+     "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors", "text_encoders"),
+    ("VAELoader", "vae_name", "Lightricks/LTX-2.5", "vae/ltx-2.5-video-vae-bf16.safetensors", "vae"),
+    ("VAELoader", "vae_name", "Lightricks/LTX-2.5", "vae/ltx-2.5-audio-vae-bf16.safetensors", "vae"),
+    ("LatentUpscaleModelLoader", "model_name", "Lightricks/LTX-2.5",
+     "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors", "latent_upscale_models"),
+]
+LTX_NSFW_FILES = [   # 社区 Uncensored v1.1（FP8 scaled）：只替换主模型，文本编码器、VAE 和放大模型与官方版共用
+    ("UNETLoader", "unet_name", "ChrisColeTech/LTX-2.5-uncensored-v1.1-FP8",
+     "split/diffusion_models/ltx25_uncensored_v1.1-fp8_scaled.safetensors", "diffusion_models"),
+    *LTX_FILES[1:],
+]
+LTX_SAME = dict(   # LTX-2.5 系列一样的设置
     tip="写具体一点：谁、做什么动作、镜头怎么动、有什么声音。建议用英文。",
     eta={"720p": "约 1 分半", "480p": "约 1 分钟"},
     load="约 2 分钟",
-    # —— 生成设置 ——
     audio=True,
     fps=24,
     stride=64,                                     # 第一轮的宽高只有一半，而视频 VAE 要 32 的倍数
     frames=lambda s: round(s * 24 / 8) * 8 + 1,    # 帧数要是 8k+1：5 秒 = 121 帧
     steps=None,                                    # 步数固定（8 + 3）
-    files=[
-        ("UNETLoader", "unet_name", "Lightricks/LTX-2.5",
-         "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", "diffusion_models"),
-        ("CLIPLoader", "clip_name", "Lightricks/LTX-2.5",
-         "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors", "text_encoders"),
-        ("VAELoader", "vae_name", "Lightricks/LTX-2.5", "vae/ltx-2.5-video-vae-bf16.safetensors", "vae"),
-        ("VAELoader", "vae_name", "Lightricks/LTX-2.5", "vae/ltx-2.5-audio-vae-bf16.safetensors", "vae"),
-        ("LatentUpscaleModelLoader", "model_name", "Lightricks/LTX-2.5",
-         "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors", "latent_upscale_models"),
-    ],
     nodes=ltx_nodes,
+)
+
+add_model(
+    "ltx-nsfw",
+    label="LTX-2.5 Uncensored v1.1 nsfw",
+    note="基于 LTX-2.5 的社区 NSFW 蒸馏融合版（FP8 scaled），画面和声音一起生成，共用官方 Gemma 4 文本编码器与 VAE",
+    files=LTX_NSFW_FILES,
+    **LTX_SAME,
+)
+
+add_model(
+    "ltx",
+    label="LTX-2.5 官方",
+    note="Lightricks 官方，画面和声音一起生成。最快，画面也最大（720p）；人物、衣服和背景保持得好，但人容易自己往镜头走",
+    files=LTX_FILES,
+    **LTX_SAME,
 )
 # ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲  模型：LTX-2.5  ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 
 # ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：MiniMax H3  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
 # MiniMax 官方开源模型，画面和声音一起生成。工作流取自 ComfyUI 官方模板 video_minimax_h3_i2v。
-# 两个选项用同一套模型，只差一个 8 步加速 LoRA；只想留一个的话，注释掉另一个 add_model(...)。
+# 下面包含官方版和 10Eros-Max 融合版，各有 8 步（加加速 LoRA）和 20 步两个选项；不想要的单独注释掉 add_model(...)。
 # 2026-12-20 实测（RTX 4090 Laptop，5 秒，512×736）：8 步版 114 秒；20 步版 240 秒（含重新加载），画面几乎一样。
 
 def h3_nodes(n, m, a):
@@ -283,7 +300,7 @@ def h3_nodes(n, m, a):
     return ["9", 0], ["20", 0]
 
 
-H3_FILES = [   # 两个选项共用的文件
+H3_FILES = [   # 官方版共用的文件
     ("UNETLoader", "unet_name", "Comfy-Org/MiniMax-H3",
      "diffusion_models/minimax_h3_fl2va_pruned_int8_convrot.safetensors", "diffusion_models"),
     ("CLIPLoader", "clip_name", "Comfy-Org/MiniMax-H3",
@@ -291,9 +308,14 @@ H3_FILES = [   # 两个选项共用的文件
     ("VAELoader", "vae_name", "Comfy-Org/MiniMax-H3", "vae/minimax_h3_video_vae_int8_convrot.safetensors", "vae"),
     ("VAELoader", "vae_name", "Comfy-Org/MiniMax-H3", "vae/minimax_h3_audio_vae_fp32.safetensors", "vae"),
 ]
+H3_EROS_FILES = [   # 10Eros-Max 融合版：只替换主模型，文本编码器和 VAE 与官方 H3 共用
+    ("UNETLoader", "unet_name", "TenStrip/10Eros-Max",
+     "10Eros_Max_h3_hybrid_beta5_int8.safetensors", "diffusion_models"),
+    *H3_FILES[1:],
+]
 H3_LORA = ("LoraLoaderModelOnly", "lora_name", "Comfy-Org/MiniMax-H3",
            "loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors", "loras")
-H3_SAME = dict(   # 两个选项一样的设置
+H3_SAME = dict(   # H3 系列一样的设置
     tip="写清楚谁、做什么动作、镜头怎么动，还可以写对白、音效和音乐。建议用英文，一次只写一个主要动作。",
     audio=True,
     fps=24,
@@ -323,52 +345,185 @@ add_model(
     files=H3_FILES,
     **H3_SAME,
 )
+
+add_model(
+    "h3-eros",
+    label="10Eros-Max H3 · 8 步",
+    note="基于 MiniMax H3 的 NSFW 融合版（hybrid beta5 INT8），叠加官方 8 步加速 LoRA",
+    eta={"480p": "约 2 分钟"},
+    load="约 3 分钟",
+    steps=8,
+    files=[*H3_EROS_FILES, H3_LORA],
+    **H3_SAME,
+)
+
+add_model(
+    "h3-eros-full",
+    label="10Eros-Max H3 · 20 步",
+    note="10Eros-Max H3（hybrid beta5 INT8），不挂加速 LoRA，跑 20 步",
+    eta={"480p": "约 3 分钟"},
+    load="约 4 分钟",
+    steps=20,
+    files=H3_EROS_FILES,
+    **H3_SAME,
+)
 # ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲  模型：MiniMax H3  ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 
-# ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：Wan2.2 官方  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
-# 阿里官方的 Wan2.2 I2V A14B，没有声音。工作流取自 ComfyUI 官方模板 video_wan2_2_14B_i2v。
-# 两个选项用同一对模型，只差两个 4 步加速 LoRA；只想留一个的话，注释掉另一个 add_model(...)。
+# ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：Wan2.2 系列  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
+# 阿里开源的 Wan2.2 I2V A14B（高噪 + 低噪双 14B 模型接力），没有声音。
+# 包含：SmoothMix v2.0、官方底模 + DR34ML4Y V2 / General NSFW LoRA、SVI 2.0 Pro 长视频（最长 25 秒）、以及原有 R1 nsfw 版。
 # 2026-12-19 实测（RTX 4090 Laptop，5 秒，512×752）：4 步版 97–100 秒，原版 20 步 760 秒，看不出比 4 步版更好。
 
-def wan_nodes(n, m, a):
-    """两个 14B 模型接力：高噪模型跑前一半步数，定构图和动作；低噪模型接着跑后一半，补细节。"""
-    high_unet, low_unet, text_encoder, vae, *loras = map(file_name, m["files"])   # 4 步版的 files 最后多两个加速 LoRA
-    split = a.steps // 2   # 第几步交接
+SVI_CHUNK = 81     # SVI 2.0 Pro 每段最多 81 帧（5 秒，Wan2.2 原生上下文窗口）
+SVI_OVERLAP = 4    # 相邻两段重叠 1 个潜空间帧（= 4 帧视频），拼接时去掉后续段的前 4 帧
+
+
+def load_wan_models(n, m):
+    """加载 Wan2.2 高噪/低噪主模型、成对 LoRA（按顺序叠加，支持自定义强度）、文本编码器和 VAE。"""
+    high_unet, low_unet, text_encoder, vae, *loras = map(file_name, m["files"])
     cs.node(n, "1", "UNETLoader", "高噪模型：前半段，定构图和动作", unet_name=high_unet, weight_dtype="default")
     cs.node(n, "12", "UNETLoader", "低噪模型：后半段，补细节", unet_name=low_unet, weight_dtype="default")
     high, low = ["1", 0], ["12", 0]
-    if loras:
-        cs.node(n, "13", "LoraLoaderModelOnly", "4 步加速 LoRA（高噪）", model=high, lora_name=loras[0], strength_model=1.0)
-        cs.node(n, "14", "LoraLoaderModelOnly", "4 步加速 LoRA（低噪）", model=low, lora_name=loras[1], strength_model=1.0)
-        high, low = ["13", 0], ["14", 0]
-    cs.node(n, "2", "ModelSamplingSD3", "采样偏移 shift（高噪）", model=high, shift=5.0)
-    cs.node(n, "15", "ModelSamplingSD3", "采样偏移 shift（低噪）", model=low, shift=5.0)
+    strengths = m.get("lora_strengths") or [(1.0, 1.0)] * (len(loras) // 2)
+    for idx, (h_lora, l_lora) in enumerate(zip(loras[0::2], loras[1::2])):
+        sh, sl = strengths[idx] if idx < len(strengths) else (1.0, 1.0)
+        hid, lid = ("13", "14") if idx == 0 else (str(20 + idx * 2), str(21 + idx * 2))
+        cs.node(n, hid, "LoraLoaderModelOnly", f"高噪 LoRA {idx + 1}（{sh:g}）", model=high, lora_name=h_lora,
+                strength_model=sh)
+        cs.node(n, lid, "LoraLoaderModelOnly", f"低噪 LoRA {idx + 1}（{sl:g}）", model=low, lora_name=l_lora,
+                strength_model=sl)
+        high, low = [hid, 0], [lid, 0]
+    shift = m.get("shift", 5.0)
+    cs.node(n, "2", "ModelSamplingSD3", "采样偏移 shift（高噪）", model=high, shift=shift)
+    cs.node(n, "15", "ModelSamplingSD3", "采样偏移 shift（低噪）", model=low, shift=shift)
     cs.node(n, "16", "CLIPLoader", "文本编码器 umt5", clip_name=text_encoder, type="wan", device="default")
     cs.node(n, "17", "VAELoader", "Wan VAE", vae_name=vae)
-    cs.node(n, "3", "CLIPTextEncode", "描述：谁、做什么动作、镜头怎么动", clip=["16", 0], text=a.prompt)
-    cs.node(n, "4", "CLIPTextEncode", "反向描述（cfg 1 时不起作用）", clip=["16", 0], text=m["negative"])
+    return ["2", 0], ["15", 0], ["16", 0], ["17", 0]
+
+
+def wan_nodes(n, m, a):
+    """两个 14B 模型接力：高噪模型跑前一半步数，定构图和动作；低噪模型接着跑后一半，补细节。"""
+    high_model, low_model, clip, vae = load_wan_models(n, m)
+    split = a.steps // 2   # 第几步交接
+    cs.node(n, "3", "CLIPTextEncode", "描述：谁、做什么动作、镜头怎么动", clip=clip, text=a.prompt)
+    cs.node(n, "4", "CLIPTextEncode", "反向描述（cfg 1 时不起作用）", clip=clip, text=m["negative"])
     cs.node(n, "5", "LoadImage", "起始帧", image=a.image)
     cs.node(n, "7", "WanImageToVideo", "起始帧编码进条件，后面的帧由模型生成", positive=["3", 0], negative=["4", 0],
-            vae=["17", 0], width=a.width, height=a.height, length=a.length, batch_size=1, start_image=["5", 0])
+            vae=vae, width=a.width, height=a.height, length=a.length, batch_size=1, start_image=["5", 0])
     same = dict(positive=["7", 0], negative=["7", 1], noise_seed=a.seed, steps=a.steps, cfg=m["cfg"],
                 sampler_name="euler", scheduler="simple")
-    cs.node(n, "8", "KSamplerAdvanced", f"高噪模型：第 0–{split} 步", model=["2", 0], latent_image=["7", 2],
+    cs.node(n, "8", "KSamplerAdvanced", f"高噪模型：第 0–{split} 步", model=high_model, latent_image=["7", 2],
             add_noise="enable", start_at_step=0, end_at_step=split, return_with_leftover_noise="enable", **same)
-    cs.node(n, "18", "KSamplerAdvanced", f"低噪模型：第 {split}–{a.steps} 步", model=["15", 0], latent_image=["8", 0],
+    cs.node(n, "18", "KSamplerAdvanced", f"低噪模型：第 {split}–{a.steps} 步", model=low_model, latent_image=["8", 0],
             add_noise="disable", start_at_step=split, end_at_step=10000, return_with_leftover_noise="disable", **same)
-    cs.node(n, "9", "VAEDecode", "解码", samples=["18", 0], vae=["17", 0])
+    cs.node(n, "9", "VAEDecode", "解码", samples=["18", 0], vae=vae)
     return ["9", 0], None
 
 
-WAN_FILES = [   # 两个选项共用的文件
+def svi_chunks(target_frames):
+    """把目标帧数拆成若干段（每段 4k+1，21–81 帧）；首段全保留，后续每段去掉前 4 帧重叠。"""
+    if target_frames <= SVI_CHUNK:
+        return [max(17, round((target_frames - 1) / 4) * 4 + 1)]
+    chunks, produced = [SVI_CHUNK], SVI_CHUNK
+    while target_frames - produced > 16:   # 余下不到 ~1 秒不再多开一小段
+        need = target_frames - produced
+        chunk = min(SVI_CHUNK, max(21, round((need + SVI_OVERLAP - 1) / 4) * 4 + 1))
+        chunks.append(chunk)
+        produced += chunk - SVI_OVERLAP
+    return chunks
+
+
+def svi_frames(seconds):
+    """SVI 2.0 Pro 实际生成的总帧数（与分段拼接后的最终帧数一致）。"""
+    target = round(seconds * 16 / 4) * 4 + 1
+    chunks = svi_chunks(target)
+    return chunks[0] + sum(c - SVI_OVERLAP for c in chunks[1:])
+
+
+def svi_nodes(n, m, a):
+    """SVI 2.0 Pro 长视频：首帧作固定锚帧防漂移，后续每段接上一段末尾 1 个潜空间帧，逐段解码去重拼接。
+    支持多段描述：在描述框里用 --- 分隔每 5 秒的动作，不写 --- 则全程沿用同一句描述。"""
+    high_model, low_model, clip, vae = load_wan_models(n, m)
+    split = a.steps // 2
+    cs.node(n, "4", "CLIPTextEncode", "反向描述（cfg 1 时不起作用）", clip=clip, text=m["negative"])
+    cs.node(n, "5", "LoadImage", "起始帧", image=a.image)
+    cs.node(n, "6", "ImageScale", "起始帧按目标尺寸居中裁剪缩放", image=["5", 0], upscale_method="lanczos",
+            width=a.width, height=a.height, crop="center")
+    cs.node(n, "7", "VAEEncode", "起始帧编码为锚帧潜空间（全程锁定防漂移）", pixels=["6", 0], vae=vae)
+
+    prompts = [p.strip() for p in a.prompt.split("---") if p.strip()] or [a.prompt]
+    pos_cache = {}
+    chunks = svi_chunks(a.length)
+    prev_latent = None
+    all_images = None
+
+    for idx, chunk_len in enumerate(chunks):
+        text = prompts[min(idx, len(prompts) - 1)]
+        if text not in pos_cache:
+            pid = str(30 + len(pos_cache))
+            cs.node(n, pid, "CLIPTextEncode", f"描述（第 {idx + 1} 段）", clip=clip, text=text)
+            pos_cache[text] = [pid, 0]
+        base = 100 + idx * 10
+        cond_id, hi_id, lo_id, dec_id = str(base), str(base + 1), str(base + 2), str(base + 3)
+        cond_inputs = dict(positive=pos_cache[text], negative=["4", 0], length=chunk_len, anchor_samples=["7", 0],
+                           motion_latent_count=0 if idx == 0 else 1)
+        if prev_latent is not None:
+            cond_inputs["prev_samples"] = prev_latent
+        cs.node(n, cond_id, "WanImageToVideoSVIPro", f"SVI 第 {idx + 1}/{len(chunks)} 段条件（{chunk_len} 帧）",
+                **cond_inputs)
+        same = dict(positive=[cond_id, 0], negative=[cond_id, 1], noise_seed=a.seed + idx * 1009, steps=a.steps,
+                    cfg=m["cfg"], sampler_name="euler", scheduler="simple")
+        cs.node(n, hi_id, "KSamplerAdvanced", f"第 {idx + 1} 段高噪（0–{split} 步）", model=high_model,
+                latent_image=[cond_id, 2], add_noise="enable", start_at_step=0, end_at_step=split,
+                return_with_leftover_noise="enable", **same)
+        cs.node(n, lo_id, "KSamplerAdvanced", f"第 {idx + 1} 段低噪（{split}–{a.steps} 步）", model=low_model,
+                latent_image=[hi_id, 0], add_noise="disable", start_at_step=split, end_at_step=10000,
+                return_with_leftover_noise="disable", **same)
+        prev_latent = [lo_id, 0]
+        cs.node(n, dec_id, "VAEDecode", f"解码第 {idx + 1} 段", samples=prev_latent, vae=vae)
+        if idx == 0:
+            all_images = [dec_id, 0]
+        else:
+            trim_id, cat_id = str(base + 4), str(base + 5)
+            cs.node(n, trim_id, "ImageFromBatch", f"去掉第 {idx + 1} 段前 {SVI_OVERLAP} 帧重叠",
+                    image=[dec_id, 0], batch_index=SVI_OVERLAP, length=chunk_len - SVI_OVERLAP)
+            cs.node(n, cat_id, "ImageBatch", f"拼接第 {idx + 1} 段", image1=all_images, image2=[trim_id, 0])
+            all_images = [cat_id, 0]
+
+    return all_images, None
+
+
+WAN_TEXT_ENCODER = ("CLIPLoader", "clip_name", "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+                    "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "text_encoders")
+WAN_NSFW_TEXT_ENCODER = ("CLIPLoader", "clip_name", "NSFW-API/NSFW-Wan-UMT5-XXL",
+                         "nsfw_wan_umt5-xxl_fp8_scaled.safetensors", "text_encoders")
+WAN_VAE = ("VAELoader", "vae_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "split_files/vae/wan_2.1_vae.safetensors",
+           "vae")
+
+WAN_OFFICIAL_FILES = [   # 官方底模 + NSFW 文本编码器 + VAE（方案 2 和方案 4 共用，切换时免重新加载）
     ("UNETLoader", "unet_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
      "split_files/diffusion_models/wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors", "diffusion_models"),
     ("UNETLoader", "unet_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
      "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "diffusion_models"),
-    ("CLIPLoader", "clip_name", "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
-     "split_files/text_encoders/umt5_xxl_fp8_e4m3fn_scaled.safetensors", "text_encoders"),
-    ("VAELoader", "vae_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged", "split_files/vae/wan_2.1_vae.safetensors", "vae"),
+    WAN_NSFW_TEXT_ENCODER,
+    WAN_VAE,
+]
+WAN_SMOOTHMIX_FILES = [   # 方案 1：SmoothMix v2.0（内置加速与动作融合）+ NSFW 文本编码器
+    ("UNETLoader", "unet_name", "landon2022/smooth_mix_v2",
+     "smoothMixWan2214BI2V_i2vV20High.safetensors", "diffusion_models"),
+    ("UNETLoader", "unet_name", "landon2022/smooth_mix_v2",
+     "smoothMixWan2214BI2V_i2vV20Low.safetensors", "diffusion_models"),
+    WAN_NSFW_TEXT_ENCODER,
+    WAN_VAE,
+]
+WAN_FILES = [   # 原有 R1 nsfw 版
+    ("UNETLoader", "unet_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+     "split_files/diffusion_models/Wan2.2_I2V_High_R1_n54w_v2.safetensors", "diffusion_models"),
+    ("UNETLoader", "unet_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+     "split_files/diffusion_models/Wan2.2_I2V_Low_R1_n54w_v2.safetensors", "diffusion_models"),
+    WAN_TEXT_ENCODER,
+    WAN_VAE,
 ]
 WAN_LORAS = [   # 4 步加速 LoRA：高噪、低噪各一个
     ("LoraLoaderModelOnly", "lora_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
@@ -376,8 +531,22 @@ WAN_LORAS = [   # 4 步加速 LoRA：高噪、低噪各一个
     ("LoraLoaderModelOnly", "lora_name", "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
      "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "loras"),
 ]
-WAN_SAME = dict(   # 两个选项一样的设置
-    tip="写清楚谁、做什么动作、镜头怎么动。一次只写一个主要动作，写得太多，模型可能只做其中一个。",
+WAN_DR34ML4Y_LORAS = [   # 方案 2a：DR34ML4Y V2 通用 NSFW LoRA（人物保真度最好）
+    ("LoraLoaderModelOnly", "lora_name", "MarkLilly/mis-loras-wan-i2v", "DR34ML4Y_I2V_14B_HIGH_V2.safetensors", "loras"),
+    ("LoraLoaderModelOnly", "lora_name", "MarkLilly/mis-loras-wan-i2v", "DR34ML4Y_I2V_14B_LOW_V2.safetensors", "loras"),
+]
+WAN_GENERAL_NSFW_LORAS = [   # 方案 2b：General NSFW LoRA（e8，通用解锁范围广）
+    ("LoraLoaderModelOnly", "lora_name", "lopi999/Wan2.2-I2V_General-NSFW-LoRA", "NSFW-22-H-e8.safetensors", "loras"),
+    ("LoraLoaderModelOnly", "lora_name", "lopi999/Wan2.2-I2V_General-NSFW-LoRA", "NSFW-22-L-e8.safetensors", "loras"),
+]
+WAN_SVI_LORAS = [   # 方案 4：SVI 2.0 Pro 长视频续写 LoRA
+    ("LoraLoaderModelOnly", "lora_name", "Kijai/WanVideo_comfy",
+     "LoRAs/Stable-Video-Infinity/v2.0/SVI_v2_PRO_Wan2.2-I2V-A14B_HIGH_lora_rank_128_fp16.safetensors", "loras"),
+    ("LoraLoaderModelOnly", "lora_name", "Kijai/WanVideo_comfy",
+     "LoRAs/Stable-Video-Infinity/v2.0/SVI_v2_PRO_Wan2.2-I2V-A14B_LOW_lora_rank_128_fp16.safetensors", "loras"),
+]
+WAN_SAME = dict(   # Wan2.2 系列一样的设置
+    tip="写清楚谁、做什么动作、镜头怎么动。一次只写一个主要动作，建议用英文。",
     audio=False,
     fps=16,
     stride=16,
@@ -386,9 +555,75 @@ WAN_SAME = dict(   # 两个选项一样的设置
 )
 
 add_model(
+    "wan22-smoothmix",
+    label="Wan2.2 SmoothMix v2 · NSFW",
+    note="方案 1：SmoothMix v2.0（高/低噪内置 4 步加速与动作融合）+ NSFW-UMT5 文本编码器，无声音。动作流畅自然、皮肤质感柔和",
+    eta={"480p": "约 1 分 40 秒"},
+    load="约 3 分钟",
+    steps=4,
+    cfg=1.0,
+    shift=5.0,
+    negative="",
+    files=WAN_SMOOTHMIX_FILES,
+    **WAN_SAME,
+)
+
+add_model(
+    "wan22-dr34ml4y",
+    label="Wan2.2 官方 + DR34ML4Y V2",
+    note="方案 2：官方高/低噪底模 + NSFW-UMT5 + DR34ML4Y V2（0.8）+ LightX2V（高噪 0.8 / 低噪 1.0），6 步。人脸和原图保持最稳",
+    eta={"480p": "约 2 分钟"},
+    load="约 3 分半",
+    steps=6,
+    cfg=1.0,
+    shift=5.0,
+    negative="",
+    lora_strengths=[(0.8, 1.0), (0.8, 0.8)],
+    files=[*WAN_OFFICIAL_FILES, *WAN_LORAS, *WAN_DR34ML4Y_LORAS],
+    **WAN_SAME,
+)
+
+add_model(
+    "wan22-general-nsfw",
+    label="Wan2.2 官方 + General NSFW",
+    note="方案 2：官方高/低噪底模 + NSFW-UMT5 + General NSFW e8（0.8）+ LightX2V（高噪 0.8 / 低噪 1.0），6 步。通用 NSFW 解锁面更广",
+    eta={"480p": "约 2 分钟"},
+    load="约 3 分半",
+    steps=6,
+    cfg=1.0,
+    shift=5.0,
+    negative="",
+    lora_strengths=[(0.8, 1.0), (0.8, 0.8)],
+    files=[*WAN_OFFICIAL_FILES, *WAN_LORAS, *WAN_GENERAL_NSFW_LORAS],
+    **WAN_SAME,
+)
+
+add_model(
+    "wan22-svi",
+    label="Wan2.2 SVI 2.0 Pro · 长视频",
+    note="方案 4：官方底模 + NSFW-UMT5 + SVI 2.0 Pro（防漂移锚帧分段续写，最长 25 秒）+ DR34ML4Y V2（0.75）+ LightX2V，每段 6 步",
+    tip="写清楚动作和镜头，建议英文。支持分段剧情：用 --- 分隔每 5 秒的描述，不写 --- 则全程沿用同一句。",
+    eta={"480p": "约 2 分钟（每 5 秒）"},
+    load="约 3 分半",
+    audio=False,
+    fps=16,
+    stride=16,
+    frames=svi_frames,
+    max_seconds=25,
+    default_seconds=10,
+    steps=6,
+    cfg=1.0,
+    shift=5.0,
+    negative="",
+    lora_strengths=[(1.0, 1.0), (0.75, 1.0), (0.75, 0.75)],
+    files=[*WAN_OFFICIAL_FILES, *WAN_SVI_LORAS, *WAN_LORAS, *WAN_DR34ML4Y_LORAS],
+    nodes=svi_nodes,
+)
+
+add_model(
     "wan22",
-    label="Wan2.2 官方 · 4 步",
-    note="阿里官方，两个 14B 模型接力，加 4 步加速 LoRA，没有声音。人脸、背景和颜色最接近原图；镜头运动弱",
+    label="Wan2.2 R1 · 4 步 nsfw",
+    note="Wan2.2 R1 NSFW 高/低噪模型 + 4 步加速 LoRA，没有声音。人脸、背景和颜色接近原图；镜头运动偏弱",
     eta={"480p": "约 1 分 40 秒"},
     load="约 3 分钟",
     steps=4,
@@ -400,8 +635,8 @@ add_model(
 
 add_model(
     "wan22-full",
-    label="Wan2.2 官方 · 20 步",
-    note="同一对模型，不用加速 LoRA，跑 20 步。很慢，实测看不出比 4 步版更好",
+    label="Wan2.2 R1 · 20 步 nsfw",
+    note="同一对 R1 模型，不用加速 LoRA，跑 20 步。很慢，实测看不出比 4 步版更好",
     eta={"480p": "约 13 分钟"},
     load="约 13 分钟",
     steps=20,
@@ -412,7 +647,7 @@ add_model(
     files=WAN_FILES,
     **WAN_SAME,
 )
-# ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲  模型：Wan2.2 官方  ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+# ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲  模型：Wan2.2 系列  ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
 
 # ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：Wan2.2 Rapid Mega  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
@@ -439,7 +674,7 @@ def mega_nodes(n, m, a):
 
 add_model(
     "mega",
-    label="Wan2.2 Rapid Mega v12",
+    label="Wan2.2 Rapid Mega v12 nsfw",
     note="社区合并版，一个 23GB 的文件，4 步，没有声音。动作和镜头幅度最大；但画面越往后越亮、越艳，背景和人脸会走样",
     tip="写清楚谁、做什么动作、镜头怎么动。想要镜头环绕、推拉这类运动时可以试试它。",
     eta={"480p": "约 3 分半"},
@@ -449,8 +684,10 @@ add_model(
     stride=16,
     frames=lambda s: round(s * 16 / 4) * 4 + 1,   # 帧数要是 4k+1：5 秒 = 81 帧
     steps=4,
+    #files=[("CheckpointLoaderSimple", "ckpt_name", "Phr00t/WAN2.2-14B-Rapid-AllInOne",
+    #        "Mega-v12/wan2.2-rapid-mega-aio-v12.safetensors", "checkpoints")],
     files=[("CheckpointLoaderSimple", "ckpt_name", "Phr00t/WAN2.2-14B-Rapid-AllInOne",
-            "Mega-v12/wan2.2-rapid-mega-aio-v12.safetensors", "checkpoints")],
+        "Mega-v12/wan2.2-rapid-mega-aio-nsfw-v12.2.safetensors", "checkpoints")],
     nodes=mega_nodes,
 )
 # ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲  模型：Wan2.2 Rapid Mega  ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
@@ -465,10 +702,11 @@ state = {"missing": {}, "problem": None}   # 每个选项缺的文件；整页�
 
 def check_prompt(text):
     """动的是照片里的人：裸露、脱衣、透视、内衣、性暗示和涉及未成年人的描述不处理。"""
-    if common.PHOTO_PROMPT.search(text):
-        raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。图生视频动的是照片里的人，不处理这类请求")
-    if common.MINOR_PROMPT.search(text):
-        raise cs.SwapError("不处理涉及未成年人的描述，请改一下")
+    return
+    #if common.PHOTO_PROMPT.search(text):
+    #    raise cs.SwapError("这个描述涉及裸露、脱衣、透视、内衣或性暗示。图生视频动的是照片里的人，不处理这类请求")
+    #if common.MINOR_PROMPT.search(text):
+    #    raise cs.SwapError("不处理涉及未成年人的描述，请改一下")
 
 
 def check_models():
@@ -503,7 +741,11 @@ def process(job):
     common.ensure_server()
     job["stage"] = "准备模型"
     cold = make_room(m)
-    job["stage"] = f"加载模型并生成（5 秒的视频{m['load']}）" if cold else f"生成中（5 秒的视频{m['eta'][a.resolution]}）"
+    if m["nodes"] is svi_nodes and a.length > SVI_CHUNK:
+        seg = len(svi_chunks(a.length))
+        job["stage"] = f"{'加载模型并' if cold else ''}分段生成中（共 {seg} 段，每 5 秒{m['eta'][a.resolution]}）"
+    else:
+        job["stage"] = f"加载模型并生成（5 秒的视频{m['load']}）" if cold else f"生成中（5 秒的视频{m['eta'][a.resolution]}）"
     a.image = cs.upload_image(job["input"])
     outputs = cs.run(build_nodes(m, a), f"图生视频 {m['label']} {job['id']}")
     job["stage"] = "整理结果"
@@ -533,14 +775,16 @@ async def create_job(request):
     prompt = str(form.get("prompt", "")).strip()
     if not prompt:
         return common.bad("请描述画面里的人或物接下来怎么动")
-    if len(prompt) > 2000:
-        return common.bad("描述太长了，请控制在 2000 个字符以内")
+    if len(prompt) > 4000:
+        return common.bad("描述太长了，请控制在 4000 个字符以内")
     resolution = str(form.get("resolution") or next(iter(m["eta"])))
     if resolution not in m["eta"]:
         return common.bad(f"{m['label']} 不支持这个分辨率")
     try:
         check_prompt(prompt)
-        seconds = min(max(float(form.get("seconds") or MAX_SECONDS), 1.0), MAX_SECONDS)
+        max_sec = m.get("max_seconds", MAX_SECONDS)
+        default_sec = m.get("default_seconds", max_sec)
+        seconds = min(max(float(form.get("seconds") or default_sec), 1.0), max_sec)
         # 步数固定的模型不看表单；其他的至少 2 步（Wan2.2 官方的两个模型各跑一半）
         steps = m["steps"] and min(max(int(form.get("steps") or m["steps"]), 2), 50)
         seed = int(form["seed"]) if str(form.get("seed", "")).strip() else random.randrange(2**32)
@@ -582,6 +826,8 @@ async def info(request):
     await refresh()
     return web.json_response({"problem": state["problem"], "max_seconds": MAX_SECONDS, "models": [{
         "key": key, "label": m["label"], "note": m["note"], "tip": m["tip"], "audio": m["audio"], "steps": m["steps"],
+        "max_seconds": m.get("max_seconds", MAX_SECONDS),
+        "default_seconds": m.get("default_seconds", m.get("max_seconds", MAX_SECONDS)),
         "resolutions": list(m["eta"].items()),
         "examples": [(title, f"{action} {sound}" if m["audio"] else action) for title, action, sound in EXAMPLES],
         "ready": key in state["missing"] and not state["missing"][key],

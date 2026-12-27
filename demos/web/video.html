@@ -187,6 +187,10 @@ function chooseModel(m) {
   $('tip').textContent = m.tip;
   $('presets').replaceChildren(...m.examples.map(([title, text]) => chip(title, () => { $('prompt').value = text; })));
   $('resolution').replaceChildren(...m.resolutions.map(([name, eta]) => new Option(`${name}（${eta}）`, name)));
+  const maxSec = m.max_seconds ?? 5;
+  const defSec = m.default_seconds ?? maxSec;
+  $('maxSeconds').textContent = $('seconds').max = maxSec;
+  $('seconds').value = defSec;
   $('stepsField').hidden = m.steps === null;   // 步数固定的模型不显示这一项
   $('steps').value = m.steps ?? '';
 }
