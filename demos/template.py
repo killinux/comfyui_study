@@ -13,9 +13,8 @@
          用菜单 Workflow → Export (API) 导出，照着导出的 JSON 一个节点一个节点地写 cs.node(...)。
          拿不准某个节点的输入名，打开 http://127.0.0.1:8188/object_info/<节点类名> 查。
        - 表单里有新的字段，就在 create_job() 里读取、检查范围，放进 args；process() 里从 job["args"] 取用
-  3. 在 mydemo.html 里改标题、说明和表单；导航栏里把自己那一行改成 /mydemo/
-  4. 注册：demo.py 里 import 进来，并在 DEMOS 列表加一行 ("mydemo", "标题", mydemo)；
-     其他页面（demos\\web\\*.html）的导航栏也加上 <a href="/mydemo/">标题</a>
+  3. 在 mydemo.html 里改标题、说明和表单
+  4. 注册：在 demo.py 的 DEMOS 列表里加一行 ("mydemo", "标签上的字")，所有页面顶部的标签会自动加上
   5. clean_cache.py 的 output_files() 里加上 outputs\\mydemo_demo，README 补一节用法
   6. 双击 clean_cache.bat 重启服务，打开 http://127.0.0.1:7860/mydemo/ 试一下
 

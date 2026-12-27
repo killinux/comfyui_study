@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!--
   新建 Demo 的页面模板，和 demos/template.py 配套。复制成 demos/web/<名字>.html 后要改的地方都标了 TODO：
-  标题和说明、导航栏里自己那一行、表单字段（和 create_job() 读取的字段名对应）、结果区显示的信息。
+  标题和说明、表单字段（和 create_job() 读取的字段名对应）、结果区显示的信息。
   接口地址一律写相对路径（api/jobs、files/...），页面挂在哪个前缀下面都能用。
 -->
 <title>模板 Demo</title><!-- TODO 标题 -->
@@ -89,17 +89,7 @@
 </style>
 </head>
 <body>
-<!-- 导航栏：和其他页面保持一致。TODO 把最后一行改成 /<名字>/，并在其他页面的导航栏里也加上这一行 -->
-<nav class="tabs" aria-label="Demo">
-  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
-  <a href="/fill/">局部重绘 · OneReward</a>
-  <a href="/swap/">换装 · FLUX.1 Fill</a>
-  <a href="/vswap/">视频换装 · Wan VACE</a>
-  <a href="/i2v/">图生视频 · Wan2.2</a>
-  <a href="/ltx/">图生视频 · LTX-2.5</a>
-  <a href="/t2i/">文生图 · FLUX.1</a>
-  <a href="/template/" aria-current="page">模板</a>
-</nav>
+<nav class="tabs" aria-label="Demo"><!--TABS--></nav>   <!-- 标签由 demo.py 里的 DEMOS 生成 -->
 <header>
   <h1>模板 Demo</h1><!-- TODO 标题和说明 -->
   <p>上传一张照片，用 ComfyUI 自带的模糊节点处理一下。这个页面是新建 Demo 的模板，用法见 demos/template.py 开头的说明。</p>

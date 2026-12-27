@@ -12,7 +12,8 @@
                    ├─ /fill/  demos/fill.py    局部重绘
                    ├─ /swap/  demos/swap.py    换装
                    ├─ /vswap/ demos/vswap.py   视频换装
-                   ├─ /i2v/   demos/i2v.py     图生视频
+                   ├─ /video/ demos/video.py   图生视频（官方模型，一个模型一段）
+                   ├─ /i2v/   demos/i2v.py     图生视频（旧页面）
                    ├─ /t2i/   demos/t2i.py     文生图
                    └─ /mydemo/ demos/mydemo.py 你新建的 Demo
                         └─ 共用 demos/common.py：显卡队列、任务、文件接口、内容检查
@@ -149,7 +150,6 @@ steps = min(max(int(form.get("steps") or 20), 4), 50)
 页面里要改的地方也标了 `TODO`：
 
 - 标题和说明。
-- 导航栏：把最后一行改成 `<a href="/mydemo/" aria-current="page">标题</a>`。
 - 表单字段：每个输入框的 `id` 就是提交时的字段名，要和 `create_job()` 里 `form.get("...")` 对上；提交时在 `for (const id of [...])` 里列出这些 id。
 - 结果区：`show()` 里用 `s.files.result` 显示结果，用 `s.字段名` 显示 `job_status()` 返回的其他信息。
 
@@ -157,16 +157,17 @@ steps = min(max(int(form.get("steps") or 20), 4), 50)
 
 ## 第 5 步：登记
 
-1. `demo.py`：import 进来，在 `DEMOS` 列表里加一行，位置就是标签的顺序：
+1. `demo.py`：在 `DEMOS` 列表里加一行，位置就是标签的顺序。名字要和 `demos/` 里的 py 文件名一样，所有页面顶部的标签会自动加上：
 
    ```python
-   from demos import common, edit, fill, mydemo, swap, t2i
-   DEMOS = [..., ("mydemo", "我的 Demo", mydemo)]
+   DEMOS = [
+       ...
+       ("mydemo", "我的 Demo"),
+   ]
    ```
 
-2. 其他页面（`demos\web\*.html`）的导航栏也加上 `<a href="/mydemo/">我的 Demo</a>`。
-3. `clean_cache.py` 的 `output_files()` 里加上 `*(ROOT / "outputs" / "mydemo_demo").glob("*")`，清理时才会一起问要不要删。
-4. README 补一节用法：要下载哪些模型、页面上怎么操作、结果在哪里。
+2. `clean_cache.py` 的 `output_files()` 里加上 `*(ROOT / "outputs" / "mydemo_demo").glob("*")`，清理时才会一起问要不要删。
+3. README 补一节用法：要下载哪些模型、页面上怎么操作、结果在哪里。
 
 ## 第 6 步：运行和调试
 

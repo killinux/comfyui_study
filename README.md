@@ -14,7 +14,7 @@
 - **局部重绘**（OneReward）：自己涂出要改的区域，或者往四周扩图。
 - **视频换装**（VACE，默认 Wan2.2 Mega v12）：换掉视频里人物身上的衣服。
 - **图生视频**（Wan2.2 官方 I2V / Rapid Mega）：一张图加一句动作描述，生成 5 秒视频。
-- **图生视频 · LTX-2.5**：同样是一张图加一句描述，用 Lightricks 官方的 LTX-2.5，画面和声音一起生成。
+- **图生视频 · 官方模型**：LTX-2.5、MiniMax H3、Wan2.2 放在同一页，点按钮切换；前两个连声音一起生成。
 - **文生图**（FLUX.1）。
 
 ![T 恤换成红黑格子衬衫：原图 | 蒙版 | 结果](examples/clothes_swap/person_t-shirt_a-short-sleeve-red_compare.png)
@@ -91,7 +91,7 @@ uv pip install --python .venv\Scripts\python.exe -r ComfyUI\requirements.txt -r 
 | 换装 · FLUX.1 Fill | http://127.0.0.1:7860/swap/ | 上传照片，选衣物、写新衣服的描述 | 上面第 2 步的模型 |
 | 视频换装 · Wan VACE | http://127.0.0.1:7860/vswap/ | 上传一段视频，选衣物、写新衣服的描述 | 见下文“视频换装 Demo” |
 | 图生视频 · Wan2.2 | http://127.0.0.1:7860/i2v/ | 上传一张图，写一句动作描述，生成 5 秒视频 | 见下文“图生视频 Demo” |
-| 图生视频 · LTX-2.5 | http://127.0.0.1:7860/ltx/ | 上传一张图，写一句动作和声音的描述，生成带声音的 5 秒视频 | 见下文“图生视频 Demo（LTX-2.5）” |
+| 图生视频 · 官方模型 | http://127.0.0.1:7860/video/ | 同上，LTX-2.5、H3、Wan2.2 任选，前两个带声音 | 见下文“图生视频 Demo（官方模型）” |
 | 文生图 · FLUX.1 | http://127.0.0.1:7860/t2i/ | 写一句描述，生成一张图 | 见下文“文生图 Demo” |
 
 某个 Demo 缺模型时，其他的照常能用；缺模型的那个在提交时会提示怎么下载。
@@ -424,39 +424,47 @@ Mega（`mega`）：
 - **内容限制：** 图生视频动的是照片里的人。描述里要求裸露、脱衣、透视、内衣、带性暗示，或者涉及未成年人的，会被拒绝，规则和视频换装相同。
 - **许可：** 官方模型（Wan-AI/Wan2.2-I2V-A14B）和 lightx2v 的加速 LoRA 都是 Apache-2.0。Mega 的仓库写的也是 Apache-2.0，但它混合了好几个社区模型和加速 LoRA，作者已经停止维护。
 
-## 图生视频 Demo（LTX-2.5）
+## 图生视频 Demo（官方模型）
 
-和上面的图生视频一样，给一张图当第一帧，用一句话描述接下来的动作，生成最长 5 秒的视频。用的是 Lightricks 官方的 LTX-2.5（22B 蒸馏版，int8），画面和声音一起生成，每秒 24 帧。
+一张图加一句描述，生成最长 5 秒的视频。四个模型放在同一页，点按钮切换：
 
-**先下载模型（共约 40GB）。** 这个仓库在 Hugging Face 上要登录申请；ModelScope 上有 Lightricks 官方的公开仓库，`fetch_model.py` 会自动从那里下，不用登录：
+| 选项 | 是什么 | 声音 | 5 秒视频的用时（模型已加载） |
+|---|---|---|---|
+| **LTX-2.5**（默认） | Lightricks 官方，22B 蒸馏版 | 有 | 720p 78 秒，480p 54 秒 |
+| **MiniMax H3 · 8 步**、**20 步** | MiniMax 官方 | 有 | 约 2 分钟、约 3 分钟 |
+| **Wan2.2 官方 · 4 步**、**20 步** | 阿里官方，高噪、低噪两个模型接力 | 没有 | 约 1 分 40 秒、约 13 分钟 |
+| **Wan2.2 Rapid Mega v12** | 社区合并版，一个文件 | 没有 | 约 3 分半 |
+
+- **怎么选：** 要快、要画面大用 LTX-2.5；要动作准用 H3；要最忠实于原图用 Wan2.2 官方 4 步；要大幅度的镜头运动用 Mega。
+- **用法：** 打开 http://127.0.0.1:7860/video/ ，上传图片、选模型、写描述，点 **生成视频**。跑的时候刷新页面，会接着显示进度。
+- **下载：** 只下要用的模型就行，页面上缺哪个会显示哪个的下载命令。H3、Wan2.2 官方和 Mega 的命令见上一节。LTX-2.5 共约 40GB，在 Hugging Face 上要登录申请，`fetch_model.py` 会自动改从 ModelScope 上 Lightricks 的官方公开仓库下，不用登录：
 
 ```bat
-rem 主模型（21.5GB）和文本编码器 Gemma 4 12B（15.4GB）
 .venv\Scripts\python.exe fetch_model.py Lightricks/LTX-2.5 diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors diffusion_models
 .venv\Scripts\python.exe fetch_model.py Lightricks/LTX-2.5 text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors text_encoders
-rem 视频 VAE（1.5GB）、声音 VAE（0.4GB）、潜空间 2 倍放大模型（1GB）
 .venv\Scripts\python.exe fetch_model.py Lightricks/LTX-2.5 vae/ltx-2.5-video-vae-bf16.safetensors vae
 .venv\Scripts\python.exe fetch_model.py Lightricks/LTX-2.5 vae/ltx-2.5-audio-vae-bf16.safetensors vae
 .venv\Scripts\python.exe fetch_model.py Lightricks/LTX-2.5 latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors latent_upscale_models
 ```
 
-**用法：** 打开 http://127.0.0.1:7860/ltx/ ，或者点页面顶部的“图生视频 · LTX-2.5”。
+**去掉或增加模型：** 代码都在 `demos\video.py` 里，一个模型一段，模型文件、生成设置、工作流和页面上的文字都在它自己那一段。
 
-1. 上传一张图，视频的画面比例跟着图片走。
-2. 写描述：谁、做什么动作、镜头怎么动、有什么声音。建议用英文，写具体一点。
-3. 选视频长度（1–5 秒），点 **生成视频**。跑的时候刷新页面，会接着显示进度。
+| 要做什么 | 怎么改 |
+|---|---|
+| 去掉一个模型 | 把它那一段从 `▼▼▼` 到 `▲▲▲` 全部注释掉，页面上的按钮、说明和下载提示会一起消失 |
+| 只去掉一个选项（比如 H3 只留 8 步版） | 只注释掉对应的那一个 `add_model(...)` |
+| 换默认模型 | 把那一段挪到最前面 |
+| 加一个模型 | 照着现有的一段抄，字段的意思见 `add_model()` 的说明 |
+| 去掉整个标签页 | 在 `demo.py` 的 `DEMOS` 里注释掉那一行 |
 
-- **高级设置：** 随机种子；分辨率 720p（默认，和官方模板一样）或 480p。宽高取 64 的倍数。
-- **速度（2026-12-26 实测，RTX 4090 Laptop，5 秒的视频）：** 模型已加载时，480p（512×768）54 秒，720p（768×1152）78 秒；第一次含加载 109 秒。显存基本用满，64GB 内存最低剩 5.6GB，跑的时候最好关掉别的大程序。
-- **和 MiniMax H3 比（同一张图、同一句描述、种子 42）：** LTX-2.5 快一倍（H3 约 114 秒，画面还更小），人物、衣服和背景都保持得好。但三段视频里人都会自己往镜头走，其中两段的描述并没有要求走动；H3 站在原地挥手，更听话。颜色两边都比原图稍浓，LTX 越往后越浓一点。
-- **结果位置：** `outputs\ltx_demo\<任务 id>\`，里面有上传的图片、`result.mp4` 和抽帧预览图 `frames.jpg`。
+改完双击 `clean_cache.bat` 重启才生效。
+
+- **LTX-2.5 和 H3 的对比（2026-12-26，同一张图、同一句描述、种子 42）：** LTX-2.5 快一倍（480p 54 秒对 114 秒），人物、衣服和背景都保持得好。但人会自己往镜头走，描述里并没有要求；H3 站在原地挥手，更听话。颜色两边都比原图稍浓，LTX 越往后越浓一点。
+- **内存和显存：** 跑 LTX-2.5 时显存基本用满，64GB 内存最低剩 5.6GB，最好先关掉别的大程序。换到另一个模型时会先卸掉上一个；只差加速 LoRA 的两个选项（8 步和 20 步、4 步和 20 步）之间切换不用重新加载主模型。
+- **LTX-2.5 没有接提示词扩写。** 官方模板默认用另一个小模型 `gemma4_e2b` 把描述自动写长。直接用官方模板时要把它也下了（5.2GB）：缺了它，关掉扩写开关也会报错，因为 ComfyUI 提交前会检查所有连着的节点。
+- **结果位置：** `outputs\video_demo\<任务 id>\`，里面有上传的图片、`result.mp4` 和抽帧预览图 `frames.jpg`。
 - **内容限制：** 要求裸露、脱衣、透视、内衣、带性暗示，或者涉及未成年人的描述会被拒绝。
-- **工作流：** 节点和参数取自 ComfyUI 自带的模板“LTX-2.5：图生视频”（`video_ltx2_5_i2v`），代码在 `demos\ltx.py`。先在一半宽高上跑 8 步，定下构图、动作和声音；画面在潜空间放大 2 倍后，再跑 3 步补细节。
-- **没有接提示词扩写。** 官方模板默认用另一个小模型 `gemma4_e2b` 把描述自动写长。直接用官方模板时要把它也下了（5.2GB）：缺了它，关掉扩写开关也会报错，因为 ComfyUI 提交前会检查所有连着的节点。
-  ```bat
-  .venv\Scripts\python.exe fetch_model.py Comfy-Org/gemma-4 text_encoders/gemma4_e2b_it_int8_convrot.safetensors text_encoders
-  ```
-- **许可：** LTX-2.x Community License，商用前请先看条款。
+- **许可：** LTX-2.5 是 LTX-2.x Community License，H3 是 MiniMax H3 Community License，商用前请先看条款。Wan2.2 官方是 Apache-2.0。
 
 ## 命令行怎么用
 
@@ -580,7 +588,7 @@ rem 生成一张虚构人物的测试图
 | `app/` | 独立的换装程序，重画用的模型可以换（FLUX.1 Fill dev、OneReward、FLUX 3 Image Klein）。自带网页、命令行、模型清单和下载脚本，只用 Python 标准库，不引用这个目录以外的代码。说明见 [`app/README.md`](app/README.md) |
 | `clothes_swap.py` | 换装流水线：命令行入口 + 换装 Demo 共用的处理流程 |
 | `demo.py`、`run_demo.bat` | 网页 Demo 的入口：几个 Demo 在同一个地址，页面顶部切换（后端用 aiohttp，ComfyUI 已经依赖它，不用另外安装） |
-| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`vswap.py` 视频换装、`i2v.py` 图生视频、`ltx.py` 图生视频（LTX-2.5）、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
+| `demos/` | 各个 Demo 的代码：`edit.py` 指令编辑、`fill.py` 局部重绘、`swap.py` 换装、`vswap.py` 视频换装、`i2v.py` 图生视频、`video.py` 图生视频（官方模型，一个模型一段）、`t2i.py` 文生图，`common.py` 是共用的任务队列、接口和内容检查；页面在 `demos/web/` |
 | `demos/template.py`、`demos/web/template.html` | 新建 Demo 的模板：照片 → ComfyUI 工作流 → 结果，不用模型就能跑（用的是自带的模糊节点）。复制改名后照着 `template.py` 开头的步骤改，再在 `demo.py` 里注册 |
 | `docs/new-demo.md` | 如何新建一个网页 Demo：整体结构、可以直接用的函数、从模板开始的每一步、调试方法和常见问题 |
 | `docs/add-model.md` | 如何给 `app/` 加新模型：只改 `models.json` 的情况、要改一个函数的情况、加一种新架构的六处改动，带实测过的例子 |

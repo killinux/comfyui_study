@@ -87,15 +87,7 @@
 </style>
 </head>
 <body>
-<nav class="tabs" aria-label="Demo">
-  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
-  <a href="/fill/">局部重绘 · OneReward</a>
-  <a href="/swap/">换装 · FLUX.1 Fill</a>
-  <a href="/vswap/">视频换装 · Wan VACE</a>
-  <a href="/i2v/" aria-current="page">图生视频 · Wan2.2</a>
-  <a href="/ltx/">图生视频 · LTX-2.5</a>
-  <a href="/t2i/">文生图 · FLUX.1</a>
-</nav>
+<nav class="tabs" aria-label="Demo"><!--TABS--></nav>   <!-- 标签由 demo.py 里的 DEMOS 生成 -->
 <header>
   <h1>图生视频</h1>
   <p>上传一张图当视频的第一帧，写一句话描述接下来的动作，生成一段最长 5 秒的视频。默认用 Wan2.2 官方的图生视频模型（高噪、低噪两个 14B 模型接力），也可以换成社区合并的 Rapid Mega v12，或者 MiniMax H3 官方模型（画面和声音一起生成）。</p>

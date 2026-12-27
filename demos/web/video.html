@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>图生视频 · LTX-2.5</title>
+<title>图生视频</title>
 <link rel="icon" href="data:,">
 <style>
   :root {
@@ -44,6 +44,9 @@
   .chips button { border: 1px solid transparent; background: var(--chip); color: var(--text); border-radius: 999px;
                   padding: 4px 12px; font: inherit; font-size: 13px; cursor: pointer; }
   .chips button.on { border-color: var(--accent); color: var(--accent); }
+  .chips button:disabled { opacity: .45; cursor: default; }
+  .models button { border-radius: 10px; text-align: left; flex: 1 1 150px; }
+  .models small { display: block; color: var(--muted); }
   input[type=text], input[type=number], textarea, select { width: 100%; padding: 8px 10px; border: 1px solid var(--line);
        border-radius: 8px; background: var(--card); color: inherit; font: inherit; }
   #prompt + .chips { margin-top: 8px; }
@@ -84,18 +87,10 @@
 </style>
 </head>
 <body>
-<nav class="tabs" aria-label="Demo">
-  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
-  <a href="/fill/">局部重绘 · OneReward</a>
-  <a href="/swap/">换装 · FLUX.1 Fill</a>
-  <a href="/vswap/">视频换装 · Wan VACE</a>
-  <a href="/i2v/">图生视频 · Wan2.2</a>
-  <a href="/ltx/" aria-current="page">图生视频 · LTX-2.5</a>
-  <a href="/t2i/">文生图 · FLUX.1</a>
-</nav>
+<nav class="tabs" aria-label="Demo"><!--TABS--></nav>   <!-- 标签由 demo.py 里的 DEMOS 生成 -->
 <header>
-  <h1>图生视频 · LTX-2.5</h1>
-  <p>上传一张图当视频的第一帧，写一句话描述接下来的动作和声音，生成一段最长 5 秒、带声音的视频。用的是 Lightricks 官方的 LTX-2.5，画面和声音一起生成。</p>
+  <h1>图生视频</h1>
+  <p>上传一张图当视频的第一帧，写一句话描述接下来的动作，生成一段最长 <span id="maxSeconds">5</span> 秒的视频。</p>
 </header>
 <main>
   <form class="card" id="form">
@@ -104,19 +99,17 @@
       <img id="preview" alt="选好的图片" hidden>
       <span id="dropHint">点击选择，或把图片拖到这里<br><small>png / jpg / webp；主体清楚的图效果最好，视频的画面比例跟着图片走</small></span>
     </label>
+
+    <!-- 和模型有关的内容都是空的，由下面的 chooseModel() 按 api/info 填，也就是 demos/video.py 第二部分里写的 -->
+    <span class="label">模型</span>
+    <div class="chips models" id="models"></div>
+    <p class="note" id="modelNote"></p>
     <p class="hint" id="modelHint" hidden></p>
 
-    <label class="label" for="prompt">描述：动作、镜头和声音（建议用英文）</label>
-    <textarea id="prompt" rows="4" placeholder="The man smiles warmly, raises his right hand and waves at the camera. Quiet street ambience."></textarea>
-    <div class="chips" id="presets">
-      <button type="button" data-v="The person smiles warmly, raises one hand and waves at the camera. The camera stays still. Quiet street ambience.">微笑挥手</button>
-      <button type="button" data-v="The person walks slowly toward the camera while the camera tracks backward at the same speed. Footsteps on the pavement.">走向镜头</button>
-      <button type="button" data-v="The person slowly turns their head to the side, then looks back at the camera and smiles. Soft wind.">转头再看回来</button>
-      <button type="button" data-v="A gentle breeze moves the hair and clothes, the person blinks and breathes naturally. Soft wind.">微风轻拂</button>
-      <button type="button" data-v="The camera slowly pushes in toward the subject, with subtle natural movement. Quiet ambience.">镜头推近</button>
-      <button type="button" data-v="Clouds drift slowly across the sky and the trees sway gently in the wind. Birds chirping in the distance.">风景：云动树摇</button>
-    </div>
-    <p class="note">官方模板默认会自动扩写描述，这里没有接，所以请自己写具体一点：谁、做什么动作、镜头怎么动、有什么声音。</p>
+    <label class="label" for="prompt" id="promptLabel">描述</label>
+    <textarea id="prompt" rows="4" placeholder="The man smiles warmly, raises his right hand and waves at the camera."></textarea>
+    <div class="chips" id="presets"></div>
+    <p class="note" id="tip"></p>
 
     <div class="row">
       <label>视频长度 <input type="number" id="seconds" value="5" min="1" max="5" step="0.5"> 秒</label>
@@ -126,9 +119,10 @@
       <summary>高级设置</summary>
       <div class="grid2">
         <label>随机种子（留空随机）<input type="number" id="seed" min="0"></label>
-        <label>分辨率<select id="resolution"><option value="720p">720p（默认，约 1 分半）</option><option value="480p">480p（约 1 分钟）</option></select></label>
+        <label>分辨率<select id="resolution"></select></label>
+        <label id="stepsField">采样步数<input type="number" id="steps" min="2" max="50"></label>
       </div>
-      <p class="note">宽高按图片比例算，取 64 的倍数；每秒 24 帧。步数是固定的：先在一半宽高上跑 8 步，放大 2 倍后再跑 3 步。</p>
+      <p class="note">宽和高按图片的比例算。步数是跟着模型调好的，加步数会更慢，不一定更好。</p>
     </details>
 
     <div class="actions">
@@ -139,7 +133,7 @@
 
   <section class="card" id="result">
     <div class="status" id="status" hidden><span class="spinner" id="spinner"></span><span id="statusText"></span></div>
-    <div class="empty" id="empty">结果会显示在这里。5 秒的视频约 1 分半；第一次，或者从别的页面换过来时，要先加载约 37GB 的模型，约 2 分钟。</div>
+    <div class="empty" id="empty">结果会显示在这里。第一次要先加载模型，会比后面的慢；换模型，或者从别的页面换过来，也要重新加载。</div>
     <div id="shot" hidden>
       <video id="player" controls loop playsinline></video>
       <a class="strip" id="strip" target="_blank" rel="noopener">
@@ -158,8 +152,9 @@
 <script>
 const $ = (id) => document.getElementById(id);
 let file = null;
-let ready = false;
-const results = [];   // 这次打开页面后的结果（文件都在 outputs\ltx_demo\ 里）
+let models = [];      // api/info 返回的模型列表
+let model = null;     // 选中的模型
+const results = [];   // 这次打开页面后的结果（文件都在 outputs\video_demo\ 里）
 
 // ---------- 选图片 ----------
 function setFile(f) {
@@ -177,22 +172,48 @@ for (const ev of ['dragenter', 'dragover']) drop.addEventListener(ev, (e) => { e
 for (const ev of ['dragleave', 'drop']) drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); });
 drop.addEventListener('drop', (e) => setFile(e.dataTransfer.files[0]));
 
-$('presets').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b) $('prompt').value = b.dataset.v;
-});
+// ---------- 模型：按钮、说明、示例和可选项都来自 api/info ----------
+function chip(text, onClick) {
+  const b = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+  b.addEventListener('click', onClick);
+  return b;
+}
 
-// ---------- 模型文件齐不齐 ----------
+function chooseModel(m) {
+  model = m;
+  for (const b of $('models').children) b.classList.toggle('on', b.dataset.key === m.key);
+  $('modelNote').textContent = m.note;
+  $('promptLabel').textContent = m.audio ? '描述：动作、镜头和声音' : '描述：动作和镜头';
+  $('tip').textContent = m.tip;
+  $('presets').replaceChildren(...m.examples.map(([title, text]) => chip(title, () => { $('prompt').value = text; })));
+  $('resolution').replaceChildren(...m.resolutions.map(([name, eta]) => new Option(`${name}（${eta}）`, name)));
+  $('stepsField').hidden = m.steps === null;   // 步数固定的模型不显示这一项
+  $('steps').value = m.steps ?? '';
+}
+
 async function loadInfo() {
+  let info;
   try {
-    const info = await (await fetch('api/info')).json();
-    ready = info.ready;
-    if (info.problem) showStatus(info.problem, 'error');
-    $('modelHint').textContent = info.hint ? `${info.hint}\n下载完刷新本页即可。` : '';
-    $('modelHint').hidden = !info.hint;
+    info = await (await fetch('api/info')).json();
   } catch {
-    showStatus('连不上 Demo，请确认它还在运行', 'error');
+    return showStatus('连不上 Demo，请确认它还在运行', 'error');
   }
+  if (info.problem) showStatus(info.problem, 'error');
+  models = info.models;
+  $('maxSeconds').textContent = $('seconds').max = $('seconds').value = info.max_seconds;
+  $('models').replaceChildren(...models.map((m) => {
+    const b = chip(m.label, () => chooseModel(m));
+    b.dataset.key = m.key;
+    b.disabled = !m.ready;
+    b.append(Object.assign(document.createElement('small'),
+      { textContent: m.ready ? `5 秒的视频${m.resolutions[0][1]}` : '缺模型文件' }));
+    return b;
+  }));
+  const missing = models.filter((m) => m.hint);
+  $('modelHint').textContent = missing.map((m) => `${m.label}：${m.hint}`).join('\n') + '\n下载完刷新本页即可。';
+  $('modelHint').hidden = !missing.length;
+  const first = models.find((m) => m.ready) || models[0];
+  if (first) chooseModel(first);
 }
 
 // ---------- 提交和轮询 ----------
@@ -209,12 +230,13 @@ function minutes(sec) {
 
 $('form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  if (!ready) return showStatus('模型还没准备好，请先按左边的提示下载', 'error');
+  if (!model || !model.ready) return showStatus('没有可用的模型，请先按左边的提示下载', 'error');
   if (!file) return showStatus('请先选择一张图片', 'error');
   if (!$('prompt').value.trim()) return showStatus('请描述画面里的人或物接下来怎么动', 'error');
   const fd = new FormData();
   fd.append('image', file);
-  for (const id of ['prompt', 'seconds', 'seed', 'resolution']) fd.append(id, $(id).value);
+  fd.append('model', model.key);
+  for (const id of ['prompt', 'seconds', 'seed', 'resolution', 'steps']) fd.append(id, $(id).value);
   $('go').disabled = true;
   showStatus('上传中…');
   try {
@@ -240,7 +262,7 @@ function poll(id) {
     let s;
     try {
       const r = await fetch(`api/jobs/${id}`);
-      if (r.status === 404) return stop('找不到这个任务了（Demo 重启过）。已经完成的结果在 outputs\\ltx_demo\\ 里');
+      if (r.status === 404) return stop('找不到这个任务了（Demo 重启过）。已经完成的结果在 outputs\\video_demo\\ 里');
       s = await r.json();
     } catch {
       return setTimeout(tick, 3000);   // 服务一时没回应（比如正在加载模型），过一会儿再问
@@ -275,17 +297,17 @@ function show(i) {
   $('frames').src = s.files.frames;
   $('strip').href = s.files.frames;
   $('meta').innerHTML = [
-    `LTX-2.5 · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 ${s.fps} 帧，带声音）· 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`,
+    `${s.model} · ${s.size} · ${s.frames} 帧（${s.seconds} 秒，每秒 ${s.fps} 帧${s.audio ? '，带声音' : ''}）${s.steps ? ` · ${s.steps} 步` : ''} · 随机种子 ${s.seed} · 用时 ${minutes(s.elapsed)}`,
     `描述：${escapeHtml(s.prompt)}`,
   ].map((t) => `<p>${t}</p>`).join('') + `<div class="downloads">
-    <a href="${s.files.result}" download="ltx_${s.seed}.mp4">下载视频</a>
-    <a class="plain" href="${s.files.frames}" download="ltx_${s.seed}_frames.jpg">下载抽帧预览图</a></div>`;
+    <a href="${s.files.result}" download="${s.model_key}_${s.seed}.mp4">下载视频</a>
+    <a class="plain" href="${s.files.frames}" download="${s.model_key}_${s.seed}_frames.jpg">下载抽帧预览图</a></div>`;
   $('shot').hidden = false;
 
   $('historyList').replaceChildren(...results.map((r, k) => {
     const b = Object.assign(document.createElement('button'), {
       type: 'button', className: k === i ? 'on' : '',
-      textContent: `${results.length - k}. ${r.prompt.length > 18 ? r.prompt.slice(0, 18) + '…' : r.prompt}` });
+      textContent: `${results.length - k}. ${r.model} · ${r.prompt.length > 14 ? r.prompt.slice(0, 14) + '…' : r.prompt}` });
     b.addEventListener('click', () => show(k));
     return b;
   }));

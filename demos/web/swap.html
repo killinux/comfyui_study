@@ -80,15 +80,7 @@
 </style>
 </head>
 <body>
-<nav class="tabs" aria-label="Demo">
-  <a href="/edit/">指令编辑 · FLUX 3 Klein</a>
-  <a href="/fill/">局部重绘 · OneReward</a>
-  <a href="/swap/" aria-current="page">换装 · FLUX.1 Fill</a>
-  <a href="/vswap/">视频换装 · Wan VACE</a>
-  <a href="/i2v/">图生视频 · Wan2.2</a>
-  <a href="/ltx/">图生视频 · LTX-2.5</a>
-  <a href="/t2i/">文生图 · FLUX.1</a>
-</nav>
+<nav class="tabs" aria-label="Demo"><!--TABS--></nav>   <!-- 标签由 demo.py 里的 DEMOS 生成 -->
 <header>
   <h1>换装 Demo</h1>
   <p>上传一张人物照片，选要换的衣物，写一句新衣服的描述。流程：SAM3 识别衣物 → 蒙版外扩 + 羽化 → FLUX.1 Fill 局部重绘 → 细节修复，全部在本机运行。</p>

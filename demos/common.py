@@ -1,8 +1,9 @@
-"""三个网页 Demo 共用的部分：一个显卡任务队列、ComfyUI 的启动检查、任务状态和结果文件的接口。
+"""各个网页 Demo 共用的部分：一个显卡任务队列、ComfyUI 的启动检查、任务状态和结果文件的接口。
 
 每个 Demo 是一个 aiohttp 子应用，由 demo.py 挂在 /<名字>/ 下面。页面里的接口地址都写成相对路径
 （api/jobs、files/...），所以同一个页面挂在哪个前缀下面都能用。
 """
+import html
 import re
 import time
 import uuid
@@ -16,9 +17,10 @@ import clothes_swap as cs
 WEB_DIR = Path(__file__).resolve().parent / "web"
 OUTPUTS = Path(__file__).resolve().parent.parent / "outputs"
 KIND = web.AppKey("kind", str)
+TABS = []   # [(名字, 标签上的字)]：顶部的标签页，由 demo.py 按它的 DEMOS 填
 
-jobs = {}                                   # 任务 id -> 状态；三个 Demo 的任务都在这里，排队人数按全部任务算
-worker = ThreadPoolExecutor(max_workers=1)  # 显卡一次只跑一个任务，三个 Demo 共用这一个队列
+jobs = {}                                   # 任务 id -> 状态；所有 Demo 的任务都在这里，排队人数按全部任务算
+worker = ThreadPoolExecutor(max_workers=1)  # 显卡一次只跑一个任务，所有 Demo 共用这一个队列
 comfy = {"proc": None}                      # demo.py 自己启动的 ComfyUI，退出时一起关掉
 
 # 涉及未成年人的描述一律不生成（文生图可以加载社区微调的成人模型，指令编辑改的是真人照片）
@@ -122,11 +124,21 @@ def bad(message):
     return web.json_response({"error": message}, status=400)
 
 
+def tabs_html(current):
+    """顶部标签的 HTML，填在各页面的 <!--TABS--> 处；current 是当前页的名字，会高亮。"""
+    links = []
+    for name, label in TABS:
+        mark = ' aria-current="page"' if name == current else ""
+        links.append(f'<a href="/{name}/"{mark}>{html.escape(label)}</a>')
+    return "\n  ".join(["", *links]) + "\n"
+
+
 def make_app(kind, page, routes):
     """一个 Demo 的子应用：页面、任务接口和结果文件。"""
     async def index(request):
-        # no-cache：浏览器每次都要确认页面有没有变，改了 demos/web 里的页面之后刷新一下就是新页面
-        return web.FileResponse(WEB_DIR / page, headers={"Cache-Control": "no-cache"})
+        # 每次都重新读页面、不让浏览器缓存：改了 demos/web 里的页面之后刷新一下就是新页面
+        text = (WEB_DIR / page).read_text(encoding="utf-8").replace("<!--TABS-->", tabs_html(kind), 1)
+        return web.Response(text=text, content_type="text/html", headers={"Cache-Control": "no-cache"})
 
     app = web.Application()
     app[KIND] = kind
