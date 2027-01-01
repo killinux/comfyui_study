@@ -165,13 +165,28 @@ def frame_sheet(image_path, video_path, size, fps, dest, count=6, tile_h=384):
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼  模型：LTX-2.5  ▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼▼
-# Lightricks 官方的 LTX-2.5（22B 蒸馏版，int8）和社区 NSFW 融合版（ltx25_uncensored_v1.1，fp8_scaled），画面和声音一起生成。
-# 工作流取自 ComfyUI 官方模板 video_ltx2_5_i2v；两个版本共用同一个文本编码器、视频/声音 VAE 和 2 倍潜空间放大模型。
+# Lightricks 官方的 LTX-2.5（22B 蒸馏版 int8 / 非蒸馏 Dev 版 int8）和社区 NSFW 融合版（ltx25_uncensored_v1.1，fp8_scaled），画面和声音一起生成。
+# 蒸馏版工作流取自 ComfyUI 官方模板 video_ltx2_5_i2v；Dev 非蒸馏版按 Lightricks 官方两阶段 Dev 流程（一阶段真实 CFG 3.0/7.0 + LTXVScheduler，
+# 二阶段叠 n4w 增强蒸馏 LoRA 做 2 倍潜空间放大 3 步精修）；全系列共用同一个 Gemma 4 文本编码器、视频/声音 VAE 和 2 倍潜空间放大模型。
 # 和模板不同的地方：没有接提示词扩写（要另外下载 5.2GB 的 gemma4_e2b），描述原样交给文本编码器。
-# 2026-12-26 实测（RTX 4090 Laptop，5 秒）：480p 54 秒，720p 78 秒，第一次含加载 109 秒；显存峰值 15.9GB。
+# 2026-12-26 实测（RTX 4090 Laptop，5 秒）：蒸馏版 480p 54 秒，720p 78 秒，第一次含加载 109 秒；显存峰值 15.9GB。
+
+LTX_DEV_NEGATIVE = (   # Lightricks 官方 LTX-2.5 Dev 默认反向描述（CFG > 1 时生效）
+    "has_subtitles, has_blurbox, transition from black, transition to black, speech_ending_short, "
+    "blurry, out of focus, overexposed, underexposed, low contrast, washed out colors, excessive noise, "
+    "grainy texture, poor lighting, flickering, motion blur, distorted proportions, unnatural skin tones, "
+    "deformed facial features, asymmetrical face, missing facial features, extra limbs, disfigured hands, "
+    "wrong hand count, artifacts around text, inconsistent perspective, camera shake, incorrect depth of "
+    "field, background too sharp, background clutter, distracting reflections, harsh shadows, inconsistent "
+    "lighting direction, color banding, cartoonish rendering, 3D CGI look, unrealistic materials, uncanny "
+    "valley effect, mismatched lip sync, silent or muted audio, distorted voice, robotic voice, echo, "
+    "background noise, off-sync audio, jittery movement, unnatural transitions, inconsistent framing, "
+    "cinematic oversaturation, stylized filters, or AI artifacts."
+)
+
 
 def ltx_nodes(n, m, a):
-    """分两轮采样：先在一半宽高上跑 8 步，定下构图、动作和声音；画面放大 2 倍后再跑 3 步补细节。
+    """蒸馏版两轮采样：先在一半宽高上跑 8 步，定下构图、动作和声音；画面放大 2 倍后再跑 3 步补细节。
     节点编号沿用官方模板里的编号，方便对照。"""
     unet, text_encoder, video_vae, audio_vae, upscaler = map(file_name, m["files"])   # 顺序和下面的 files 一致
     # 加载模型
@@ -225,7 +240,70 @@ def ltx_nodes(n, m, a):
     return ["374", 0], ["358", 0]
 
 
-LTX_FILES = [   # 官方版共用的文件
+def ltx_dev_nodes(n, m, a):
+    """非蒸馏 Dev 两轮采样：
+    第一轮用未蒸馏 Dev 底模 + 独立 NSFW LoRA，在一半宽高上开真实双模态 CFG（画面 3.0 / 声音 7.0）+ LTXVScheduler 跑 20 步；
+    第二轮在第一轮模型上额外叠加 n4w 增强蒸馏 LoRA（避免官方蒸馏 LoRA 与 NSFW LoRA 冲突），画面 2 倍放大后 3 步精修。"""
+    unet, text_encoder, video_vae, audio_vae, upscaler, nsfw_lora, distill_lora = map(file_name, m["files"])
+    # 加载模型与 LoRA
+    cs.node(n, "384", "UNETLoader", "LTX-2.5 Dev 未蒸馏底模（画面 + 声音）", unet_name=unet, weight_dtype="default")
+    cs.node(n, "391", "LoraLoaderModelOnly", f"NSFW LoRA（{m['nsfw_lora_strength']:g}）",
+            model=["384", 0], lora_name=nsfw_lora, strength_model=m["nsfw_lora_strength"])
+    cs.node(n, "392", "LoraLoaderModelOnly", f"二阶段增强蒸馏 LoRA（{m['distill_lora_strength']:g}）",
+            model=["391", 0], lora_name=distill_lora, strength_model=m["distill_lora_strength"])
+    cs.node(n, "387", "CLIPLoader", "文本编码器 Gemma 4 12B", clip_name=text_encoder, type="ltxv", device="default")
+    cs.node(n, "385", "VAELoader", "视频 VAE", vae_name=video_vae)
+    cs.node(n, "386", "VAELoader", "声音 VAE", vae_name=audio_vae)
+    cs.node(n, "371", "LatentUpscaleModelLoader", "潜空间 2 倍放大模型", model_name=upscaler)
+    # 描述与双模态引导
+    cs.node(n, "364", "CLIPTextEncode", "描述：画面、动作、镜头、声音", clip=["387", 0], text=a.prompt)
+    cs.node(n, "373", "CLIPTextEncode", "反向描述（Dev 一阶段生效）", clip=["387", 0], text=LTX_DEV_NEGATIVE)
+    cs.node(n, "365", "LTXVConditioning", "写入帧率", positive=["364", 0], negative=["373", 0], frame_rate=m["fps"])
+    cs.node(n, "388", "LTXVDualCFGGuider", "一阶段引导：画面 CFG 3.0 / 声音 CFG 7.0",
+            model=["391", 0], positive=["365", 0], negative=["365", 1],
+            video_cfg=m["video_cfg"], audio_cfg=m["audio_cfg"])
+    cs.node(n, "389", "LTXVDualCFGGuider", "二阶段引导：蒸馏放大 CFG 1.0",
+            model=["392", 0], positive=["365", 0], negative=["365", 1], video_cfg=1.0, audio_cfg=1.0)
+    cs.node(n, "352", "KSamplerSelect", "一阶段采样器（euler）", sampler_name="euler")
+    cs.node(n, "353", "KSamplerSelect", "二阶段采样器（euler_ancestral）", sampler_name="euler_ancestral")
+    # 起始帧
+    cs.node(n, "395", "LoadImage", "起始帧", image=a.image)
+    cs.node(n, "351", "ResizeImageMaskNode", "长边缩放到 1536", input=["395", 0], resize_type="scale longer dimension",
+            scale_method="lanczos", **{"resize_type.longer_size": 1536})
+    cs.node(n, "350", "LTXVPreprocess", "起始帧加一点视频压缩痕迹", image=["351", 0], img_compression=18)
+    # 第一轮：一半宽高，非蒸馏 Dev + LTXVScheduler
+    cs.node(n, "356", "EmptyLTXVLatentVideo", "空白画面（一半宽高）", width=a.width // 2, height=a.height // 2,
+            length=a.length, batch_size=1)
+    cs.node(n, "357", "LTXVImgToVideoInplace", "第 0 帧放入起始帧（强度 0.7）", vae=["385", 0], image=["350", 0],
+            latent=["356", 0], strength=0.7, bypass=False)
+    cs.node(n, "366", "LTXVEmptyLatentAudio", "空白声音", audio_vae=["386", 0], frames_number=a.length,
+            frame_rate=m["fps"], batch_size=1)
+    cs.node(n, "377", "LTXVConcatAVLatent", "画面和声音合在一起", video_latent=["357", 0], audio_latent=["366", 0])
+    cs.node(n, "339", "RandomNoise", "随机噪声", noise_seed=a.seed)
+    cs.node(n, "397", "LTXVScheduler", f"第一轮：非蒸馏 {a.steps} 步",
+            steps=a.steps, max_shift=2.05, base_shift=0.95, stretch=True, terminal=0.1, latent=["377", 0])
+    cs.node(n, "344", "SamplerCustomAdvanced", "第一轮采样（Dev 非蒸馏）", noise=["339", 0], guider=["388", 0],
+            sampler=["352", 0], sigmas=["397", 0], latent_image=["377", 0])
+    cs.node(n, "367", "LTXVSeparateAVLatent", "画面、声音分开", av_latent=["344", 0])
+    # 第二轮：画面放大 2 倍，用叠加了 n4w 蒸馏 LoRA 的模型跑 3 步补细节
+    cs.node(n, "348", "LTXVLatentUpsampler", "画面在潜空间放大 2 倍", samples=["367", 0], upscale_model=["371", 0],
+            vae=["385", 0])
+    cs.node(n, "349", "LTXVImgToVideoInplace", "第 0 帧重新放入起始帧", vae=["385", 0], image=["350", 0],
+            latent=["348", 0], strength=1.0, bypass=False)
+    cs.node(n, "340", "LTXVConcatAVLatent", "再和声音合在一起", video_latent=["349", 0], audio_latent=["367", 1])
+    cs.node(n, "338", "RandomNoise", "第二轮的噪声（模板固定用 42）", noise_seed=42)
+    cs.node(n, "396", "ManualSigmas", "第二轮：3 步", sigmas="0.85, 0.7250, 0.4219, 0.0")
+    cs.node(n, "368", "SamplerCustomAdvanced", "第二轮采样（放大精修）", noise=["338", 0], guider=["389", 0],
+            sampler=["353", 0], sigmas=["396", 0], latent_image=["340", 0])
+    cs.node(n, "369", "LTXVSeparateAVLatent", "画面、声音分开", av_latent=["368", 0])
+    # 解码
+    cs.node(n, "374", "VAEDecodeTiled", "分块解码画面", samples=["369", 0], vae=["385", 0], tile_size=512, overlap=64,
+            temporal_size=64, temporal_overlap=16)
+    cs.node(n, "358", "LTXVAudioVAEDecode", "解码声音", samples=["369", 1], audio_vae=["386", 0])
+    return ["374", 0], ["358", 0]
+
+
+LTX_FILES = [   # 官方蒸馏版共用的文件
     ("UNETLoader", "unet_name", "Lightricks/LTX-2.5",
      "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors", "diffusion_models"),
     ("CLIPLoader", "clip_name", "Lightricks/LTX-2.5",
@@ -240,7 +318,24 @@ LTX_NSFW_FILES = [   # 社区 Uncensored v1.1（FP8 scaled）：只替换主模�
      "split/diffusion_models/ltx25_uncensored_v1.1-fp8_scaled.safetensors", "diffusion_models"),
     *LTX_FILES[1:],
 ]
-LTX_SAME = dict(   # LTX-2.5 系列一样的设置
+LTX_DEV_BASE_FILES = [   # 官方未蒸馏 22B Dev 底模（INT8 ConvRot，与蒸馏版共用 Gemma 4 / VAE / 放大模型）
+    ("UNETLoader", "unet_name", "Lightricks/LTX-2.5",
+     "diffusion_models/ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors", "diffusion_models"),
+    *LTX_FILES[1:],
+]
+LTX_DEV_DISTILL_N4W_LORA = (   # 二阶段放大专用的 n4w 增强蒸馏 LoRA（避免官方蒸馏 LoRA 抵消 NSFW LoRA）
+    "LoraLoaderModelOnly", "lora_name", "rzgar/ltx-2.5-22b-distilled-lora-450-enhanced-n4w",
+    "ltx-2.5-22b-distilled-lora-450-rank_256_n4w.safetensors", "loras",
+)
+LTX_DEV_DR34ML4Y_LORA = (   # DR34ML4Y LTXXX V3 通用 NSFW LoRA（rank 128，LTX-2.3/2.5 通用）
+    "LoraLoaderModelOnly", "lora_name", "lynaNSFW/DR34ML4Y_AIO_NSFW_LTX23",
+    "DR34ML4Y_LT3X_V3.safetensors", "loras",
+)
+LTX_DEV_MOTION_LORA = (   # LTX-2.3/2.5 高下载量通用 NSFW Motion LoRA（rank 64）
+    "LoraLoaderModelOnly", "lora_name", "lynaNSFW/LTX2.3_NSFW_motion",
+    "LTX2.3-NSFWMOTION_00750.safetensors", "loras",
+)
+LTX_SAME = dict(   # LTX-2.5 蒸馏系列一样的设置
     tip="写具体一点：谁、做什么动作、镜头怎么动、有什么声音。建议用英文。",
     eta={"720p": "约 1 分半", "480p": "约 1 分钟"},
     load="约 2 分钟",
@@ -251,6 +346,20 @@ LTX_SAME = dict(   # LTX-2.5 系列一样的设置
     steps=None,                                    # 步数固定（8 + 3）
     nodes=ltx_nodes,
 )
+LTX_DEV_SAME = dict(   # LTX-2.5 Dev 非蒸馏系列一样的设置
+    tip="Dev 非蒸馏版对长句和细节响应更强：写清主体、动作过程、镜头和声音。建议用英文。",
+    eta={"720p": "约 4 分半", "480p": "约 3 分钟"},
+    load="约 5 分钟",
+    audio=True,
+    fps=24,
+    stride=64,
+    frames=lambda s: round(s * 24 / 8) * 8 + 1,
+    steps=20,                                      # 第一轮步数可调（默认 20 步），第二轮固定 3 步放大精修
+    video_cfg=3.0,
+    audio_cfg=7.0,
+    distill_lora_strength=0.65,
+    nodes=ltx_dev_nodes,
+)
 
 add_model(
     "ltx-nsfw",
@@ -258,6 +367,24 @@ add_model(
     note="基于 LTX-2.5 的社区 NSFW 蒸馏融合版（FP8 scaled），画面和声音一起生成，共用官方 Gemma 4 文本编码器与 VAE",
     files=LTX_NSFW_FILES,
     **LTX_SAME,
+)
+
+add_model(
+    "ltx-dev-dr34ml4y",
+    label="LTX-2.5 Dev · DR34ML4Y V3 nsfw",
+    note="非蒸馏 22B Dev 底模（INT8）+ DR34ML4Y LTXXX V3 LoRA（0.8）+ n4w 增强蒸馏二阶段放大。真实 CFG（3.0/7.0）+ 反向描述，画面细节与动作上限高于蒸馏版，带声音",
+    nsfw_lora_strength=0.8,
+    files=[*LTX_DEV_BASE_FILES, LTX_DEV_DR34ML4Y_LORA, LTX_DEV_DISTILL_N4W_LORA],
+    **LTX_DEV_SAME,
+)
+
+add_model(
+    "ltx-dev-motion",
+    label="LTX-2.5 Dev · NSFW Motion",
+    note="非蒸馏 22B Dev 底模（INT8）+ LTX NSFW Motion LoRA（0.7）+ n4w 增强蒸馏二阶段放大。与 DR34ML4Y 共用同一 Dev 底模（切换免重载），侧重流畅动作表现，带声音",
+    nsfw_lora_strength=0.7,
+    files=[*LTX_DEV_BASE_FILES, LTX_DEV_MOTION_LORA, LTX_DEV_DISTILL_N4W_LORA],
+    **LTX_DEV_SAME,
 )
 
 add_model(
@@ -348,7 +475,7 @@ add_model(
 
 add_model(
     "h3-eros",
-    label="10Eros-Max H3 · 8 步",
+    label="10Eros-Max H3 · 8 步 nsfw",
     note="基于 MiniMax H3 的 NSFW 融合版（hybrid beta5 INT8），叠加官方 8 步加速 LoRA",
     eta={"480p": "约 2 分钟"},
     load="约 3 分钟",
@@ -359,7 +486,7 @@ add_model(
 
 add_model(
     "h3-eros-full",
-    label="10Eros-Max H3 · 20 步",
+    label="10Eros-Max H3 · 20 步 nsfw",
     note="10Eros-Max H3（hybrid beta5 INT8），不挂加速 LoRA，跑 20 步",
     eta={"480p": "约 3 分钟"},
     load="约 4 分钟",
@@ -570,7 +697,7 @@ add_model(
 
 add_model(
     "wan22-dr34ml4y",
-    label="Wan2.2 官方 + DR34ML4Y V2",
+    label="Wan2.2 官方 + DR34ML4Y V2 nsfw",
     note="方案 2：官方高/低噪底模 + NSFW-UMT5 + DR34ML4Y V2（0.8）+ LightX2V（高噪 0.8 / 低噪 1.0），6 步。人脸和原图保持最稳",
     eta={"480p": "约 2 分钟"},
     load="约 3 分半",
@@ -600,7 +727,7 @@ add_model(
 
 add_model(
     "wan22-svi",
-    label="Wan2.2 SVI 2.0 Pro · 长视频",
+    label="Wan2.2 SVI 2.0 Pro · 长视频 nsfw",
     note="方案 4：官方底模 + NSFW-UMT5 + SVI 2.0 Pro（防漂移锚帧分段续写，最长 25 秒）+ DR34ML4Y V2（0.75）+ LightX2V，每段 6 步",
     tip="写清楚动作和镜头，建议英文。支持分段剧情：用 --- 分隔每 5 秒的描述，不写 --- 则全程沿用同一句。",
     eta={"480p": "约 2 分钟（每 5 秒）"},
